@@ -66,11 +66,17 @@ jobs:
         run: |
           twine check dist/*
           python - <<'PY'
-          import pathlib, zipfile
+          import pathlib, tomllib, zipfile
+
+          from email.parser import BytesParser
 
           wheels = list(pathlib.Path("dist").glob("*.whl"))
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
           with zipfile.ZipFile(wheels[0]) as zf:
+              [metadata] = [name for name in zf.namelist() if name.endswith(".dist-info/METADATA")]
+              version = BytesParser().parsebytes(zf.read(metadata))["Version"]
+              expected = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+              assert version == expected, f"Wheel version mismatch: {version} != {expected}"
               assert "episodic_ctx/ui/panel.html" in zf.namelist(), "panel.html missing from wheel"
           PY
 

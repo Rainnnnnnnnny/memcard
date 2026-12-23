@@ -1,0 +1,51 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (macos-latest / Python 3.12)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node.js (for panel.html DOM tests)
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify toolchain
+        run: |
+          git --version
+          node --version
+          memcard version
+
+      - name: Verify 6 locked compatibility gates
+        run: pytest -q tests/test_v03_stage26_diagnostics_and_repair.py tests/test_v03_stage241_live_ux_and_search.py -k "test_compatibility_gates or test_cli_contract or test_codex_window_and_rewind or test_install_roundtrip or test_codex_stop_to_search_without_git"
+
+      - name: Run full offline test suite
+        run: pytest -q

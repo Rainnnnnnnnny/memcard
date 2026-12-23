@@ -6,4 +6,5 @@ include CONTRIBUTING.md
 include SECURITY.md
 include config.example.yaml
 include .env.example
+include scripts/sync_release.py
 recursive-include src/episodic_ctx/ui *.html

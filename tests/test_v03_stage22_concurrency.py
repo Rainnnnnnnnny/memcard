@@ -667,6 +667,21 @@ async def test_markdown_insert_does_not_alias_task_id_or_lose_done_history(env):
 
 
 @pytest.mark.asyncio
+async def test_markdown_repeated_title_preserves_done_history(env):
+    _, manager, _, project = env
+    scope = manager.init_project(project["cwd"])
+    _, [original] = manager.save_branch_state(scope, tasks=["weekly review"])
+    change_tasks(manager, scope, dict(action="done", task_id=original.id))
+    path = manager.branch_dir(scope) / "state_snapshot.md"
+    with path.open("a", encoding="utf8") as stream:
+        stream.write("\n- [ ] [P1] weekly review\n")
+    current, history = manager.load_pending_tasks(scope)
+    assert current.text == history.text == original.text
+    assert current.status == "open" and current.id != original.id
+    assert history.status == "done" and history.id == original.id
+
+
+@pytest.mark.asyncio
 async def test_explicit_native_session_rejects_cross_harness_write(env):
     e, m, _, p = env
     s = m.init_project(p["cwd"])

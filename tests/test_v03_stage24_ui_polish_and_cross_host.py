@@ -285,7 +285,7 @@ async def test_build_fingerprint_surfaces_and_warning(env):
 async def test_status_online_and_offline(tmp_path, monkeypatch):
     home = tmp_path/"home"
     for state in (None, SimpleNamespace(base_url="http://127.0.0.1:8787")):
-        monkeypatch.setattr(lifecycle, "live_state", lambda home: state)
+        monkeypatch.setattr(lifecycle, "live_state", lambda home, state=state: state)
         status = await call_tool("memcard_status", {"cwd": str(tmp_path)}, memcard_home=str(home))
         assert status["ui_url"] == (state.base_url+"/ui" if state else None)
     tools = await create_mcp_server().list_tools()

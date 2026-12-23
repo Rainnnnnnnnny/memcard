@@ -329,7 +329,9 @@ def sync_snapshot(directory, save, *, head=None, tasks=None):
             # A newly inserted first line must not acquire the previous first task's ID.
             known = {}
             for task in stored:
-                known.setdefault(task_key(task.text), []).append(task)
+                # Done history is absent from the editable Markdown view.
+                if task.status == "open":
+                    known.setdefault(task_key(task.text), []).append(task)
             tasks = []
             for task in parsed:
                 matches = known.get(task_key(task.text))

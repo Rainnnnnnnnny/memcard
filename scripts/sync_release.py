@@ -184,7 +184,8 @@ def collect_allowlisted_files(source: Path) -> list[str]:
     return sorted(found)
 
 
-def audit_directory(root: Path, extra_deny: list[re.Pattern[str]] | None = None) -> list[str]:
+def audit_directory(root: Path, extra_deny: list[re.Pattern[str]] | None = None,
+                    *, selected: list[str] | None = None) -> list[str]:
     """Verify every public file in `root` is allowlisted and free of privacy/secret leaks."""
     errors: list[str] = []
     root = root.resolve()
@@ -195,7 +196,8 @@ def audit_directory(root: Path, extra_deny: list[re.Pattern[str]] | None = None)
             errors.append(f"Missing required root file: {mandatory}")
 
     # 2. Walk every file in `root` (skipping ignored runtime/build dirs)
-    for p in sorted(root.rglob("*")):
+    paths = sorted(root.rglob("*")) if selected is None else (root / name for name in selected)
+    for p in paths:
         rel = p.relative_to(root)
         parts = rel.parts
         if not parts:
@@ -203,6 +205,9 @@ def audit_directory(root: Path, extra_deny: list[re.Pattern[str]] | None = None)
         if parts[0] in IGNORED_TOP_DIRS or parts[0].endswith(".egg-info"):
             continue
         if any(part == "__pycache__" for part in parts):
+            continue
+        if p.is_symlink() or not p.resolve().is_relative_to(root):
+            errors.append(f"Linked path in public repo: {rel.as_posix()}")
             continue
         if not p.is_file():
             continue
@@ -216,17 +221,14 @@ def audit_directory(root: Path, extra_deny: list[re.Pattern[str]] | None = None)
             errors.append(f"Non-allowlisted file in public repo: {rel_posix}")
             continue
 
-        # 3. Content scan on text files (<= 2 MB)
+        # 3. Scan text files without echoing sensitive matches to CI logs.
         is_text = p.suffix.lower() in TEXT_SUFFIXES or p.name in (".gitignore", ".env.example", "LICENSE")
-        if not is_text or p.stat().st_size > 2 * 1024 * 1024:
+        if not is_text:
             continue
         try:
             text = p.read_text(encoding="utf-8")
         except UnicodeDecodeError:
-            continue
-
-        # Skip scanning regex definitions inside this audit script itself
-        if rel_posix == "scripts/sync_release.py":
+            errors.append(f"Invalid UTF-8 in {rel_posix}")
             continue
 
         for label, pat in SECRET_PATTERNS:
@@ -236,18 +238,18 @@ def audit_directory(root: Path, extra_deny: list[re.Pattern[str]] | None = None)
         for m in LOCAL_HOME_PATH_RE.finditer(text):
             user = m.group(1).lower()
             if user not in SAFE_PLACEHOLDER_USERS:
-                errors.append(f"Hardcoded local user home path ({m.group(0)!r}) in {rel_posix}")
+                errors.append(f"Hardcoded local user home path in {rel_posix}")
                 break
 
         for m in EMAIL_RE.finditer(text):
             domain = m.group(1).lower()
             if domain not in SAFE_EMAIL_DOMAINS:
-                errors.append(f"Non-placeholder email ({m.group(0)!r}) in {rel_posix}")
+                errors.append(f"Non-placeholder email in {rel_posix}")
                 break
 
         for pat in extra_deny or []:
             if pat.search(text) or pat.search(rel_posix):
-                errors.append(f"Matched extra deny pattern {pat.pattern!r} in {rel_posix}")
+                errors.append(f"Matched extra deny pattern in {rel_posix}")
 
     return errors
 
@@ -262,14 +264,22 @@ def sync_release(
 ) -> int:
     source = source.resolve()
     target = target.resolve()
-    if source == target:
-        print("ERROR: --source and --target must be different directories.", file=sys.stderr)
+    if source.is_relative_to(target) or target.is_relative_to(source):
+        print("ERROR: --source and --target must not overlap.", file=sys.stderr)
         return 2
     if not source.is_dir():
         print(f"ERROR: source directory not found: {source}", file=sys.stderr)
         return 2
 
     files = collect_allowlisted_files(source)
+    errors = audit_directory(source, extra_deny, selected=files)
+    for name in files:
+        dst = target / name
+        if dst.is_symlink() or dst.resolve() != dst:
+            errors.append(f"Linked destination: {name}")
+    if errors:
+        print("PREFLIGHT FAILED:", *errors, sep="\n  - ", file=sys.stderr)
+        return 1
     copied = 0
     unchanged = 0
     for rel_posix in files:

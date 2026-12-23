@@ -34,8 +34,6 @@ jobs:
             python-version: "3.12"
           - os: windows-latest
             python-version: "3.13"
-          - os: macos-latest
-            python-version: "3.12"
 
     steps:
       - name: Checkout repository
@@ -102,15 +100,19 @@ jobs:
           python - <<'PY'
           import pathlib, tomllib, zipfile
 
-          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
-          pkg_version = pyproject["project"]["version"]
+          from email.parser import BytesParser
+
           wheels = list(pathlib.Path("dist").glob("*.whl"))
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
           with zipfile.ZipFile(wheels[0]) as zf:
+              [metadata] = [name for name in zf.namelist() if name.endswith(".dist-info/METADATA")]
+              version = BytesParser().parsebytes(zf.read(metadata))["Version"]
+              expected = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+              assert version == expected, f"Wheel version mismatch: {version} != {expected}"
               names = set(zf.namelist())
           assert "episodic_ctx/ui/panel.html" in names, "panel.html missing from wheel"
           assert not any(n.startswith("tests/") for n in names), "tests/ should not be inside wheel"
-          print(f"Verified wheel {wheels[0].name} (version={pkg_version}, files={len(names)})")
+          print(f"Verified wheel {wheels[0].name} (version={version}, files={len(names)})")
           PY
 
       - name: 30-second clean-venv cold-start smoke test
