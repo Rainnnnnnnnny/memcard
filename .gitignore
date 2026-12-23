@@ -1,0 +1,38 @@
+# Runtime white-box sessions, local MemCard state & SQLite DB
+sessions/
+.memcard/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+config.yaml
+
+# Python artifacts & test caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Logs, temporary A/B runs & OS/IDE metadata
+*.log
+.ab_runs/
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

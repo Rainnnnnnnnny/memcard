@@ -1,0 +1,65 @@
+# MemCard v0.3.0 — Optional BYOK / Ollama Transparent Proxy configuration (`episodic-ctx serve --config config.yaml`)
+# Note: Zero-key Companion Mode (`memcard install` / `memcard ui`) runs out of the box using `~/.memcard/config.yaml`
+# without needing this file or any external API keys.
+# Supported client paths: /v1/chat/completions, /v1/responses, /v1/messages
+# `primary` must support the selected protocol. Gatekeeper and consolidator use Chat Completions (or native Anthropic when configured).
+server:
+  host: "127.0.0.1"
+  port: 8787
+  default_session_header: "X-Episodic-Session-Id"
+
+models:
+  primary:
+    base_url: "https://api.deepseek.com/v1"   # 任意 OpenAI 兼容端点或 http://127.0.0.1:11434/v1
+    api_key_env: "PRIMARY_API_KEY"
+    model: "deepseek-chat"
+    timeout_seconds: 120
+  gatekeeper:
+    base_url: "https://api.deepseek.com/v1"   # 可指向轻量/低价模型或本地 Ollama
+    api_key_env: "GATEKEEPER_API_KEY"
+    model: "deepseek-chat"
+    timeout_seconds: 15
+
+orchestration:
+  tool_stub_enabled: true
+  tool_stub_io_watermark: 8000
+  tool_stub_after_turns: 3
+  tool_stub_min_chars: 1500
+  two_tier_trigger_cards: 20
+  hot_card_window: 15
+  enable_entity_recall: true
+  max_recalled_cards: 3
+  enable_model_unfold_tool: false
+  max_auto_unfold_hops: 2
+  fingerprint_mode: denoised_system_and_user
+  fingerprint_denoise_patterns: []
+  enable_prefix_diff_sync: true
+  default_profile: general
+  preflight_mode: null  # null 使用 Profile 默认值，亦可设置 "off"、"auto"、"on"
+  preflight_max_chars: 500
+  cjk_tokens_per_char: 0.75
+  enable_pinned_canon: true
+  pinned_canon_max_chars: 500
+  enable_state_snapshot: true
+  state_snapshot_max_chars: 400
+  detox_early_fold_enabled: true
+  detox_min_turns: 2
+  detox_min_draft_chars: 800
+  enable_integrity_validator: true
+  integrity_auto_escalate_primary: true
+  gatekeeper_mode: "semantic_llm"     # 旧配置可继续用 async_llm、piggyback 或 manual_only
+  context_window_tokens: 128000      # 按主模型实际上下文容量填写
+  emergency_ratio: 0.9               # semantic_llm 完成一轮后检查估算占用
+  gatekeeper_window_turns: 3          # 每次边界探测只看最近 N 轮
+  min_turns_before_fold: 3            # 活跃回合少于 3 轮默认不自动折叠，清毒例外 (防碎片化)
+  safety_turn_limit: 12               # semantic_llm 轮数压力参考值，旧模式仍为上限
+  safety_token_limit: 16000           # semantic_llm 正文压力参考值，不含工具 I/O
+  high_complexity_turn_threshold: 6   # >=6 轮或活跃字数超阈值时，路由给主模型封包
+  high_complexity_char_threshold: 8000
+  fallback_passthrough_on_error: true # 任何异常立即降级透传，绝不中断主对话
+  ledger_injection_mode: "system"     # "system" | "user_assistant_pair"
+  auto_unfold_episode_refs: true      # 显式提及 ep_XXX 时也支持临时当轮回溯
+
+storage:
+  root_dir: "./sessions"
+  sqlite_path: "./sessions/index.db"

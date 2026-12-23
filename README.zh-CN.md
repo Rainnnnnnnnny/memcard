@@ -1,0 +1,215 @@
+# MemCard (`v0.3.0`)
+
+面向 **Google Antigravity**、**OpenAI Codex** 与 **Claude Code** 的**白盒抗失忆情景记忆引擎**（同时向下兼容 **BYOK / Ollama** 本地透明代理模式）。
+
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+---
+
+## 为什么做 MemCard？
+
+在长对话工程协作中，AI 往往还没撞到物理上下文上限，就已经因为 4 个结构性问题开始“失忆漂移”：
+
+1. **红线静默蒸发**：第 3 轮反复强调的架构禁令，经过几十轮工具日志或一次 `/compact` 压缩后悄然失效。
+2. **废案死灰复燃**：前面明确推翻的旧方案，压缩或换新窗口后被模型重新翻出来写进代码。
+3. **单窗口压缩失真**：宿主原生压缩把多轮排错、定稿与待办拍扁成模糊摘要，关键约束丢失且无法无损回看原文。
+4. **跨工具记忆断层**：上午在 Antigravity 聊完方案，下午切到 Codex 或 Claude Code 改大仓库，不得不从零重写交接文档。
+
+**MemCard** 用一套纯本地、零 Docker、完全白盒的本地情景账本（`~/.memcard/`）解决以上痛点：
+
+- **红线永不蒸发（Pinned Canon）**：项目级永久红线（`pinned_canon.md`）跨压缩、跨会话、跨工具始终在场。
+- **废案墓碑永不复活（Rejected Tombstones）**：每个阶段单次封包为永久冻结的 **4 槽卡片**（`confirmed / constraints / rejected / open_questions`），把否决方案隔离为一等公民墓碑。
+- **单窗口压缩前抢救 + 压缩后高保真续命 + 100% 无损原文回溯**：在 Codex / Claude Code 上通过原生 `PreCompact` 压缩前同步抢救（Antigravity 上通过 `Stop` 增量捕获 + 越线 `[MEMCARD FOLD REQUIRED]` 原生免 Key 封卡提醒），压缩后高保真回注；每张卡片对应的原始对话 100% 无损归档，随时通过 `memcard_unfold` 按需回溯。
+- **跨宿主无缝交接（“拔卡换脑子”）**：按 `(repo_hash, git_branch)` 精确隔离与绑定。同一仓库、同一 Git 分支在 **Antigravity ↔ Codex ↔ Claude Code** 间自由切换，红线、Branch HEAD、未闭环待办（账本最多 300 条，交接按优先级自动提取 Top 5）、4 槽冻结卡与废案墓碑自动跟随。
+- **完全白盒可编辑**：本机纯 Markdown + JSON + JSONL + SQLite 存储，配套零外链单文件 `/ui` 白盒面板（支持 `中 / EN` 一键切换），手工编辑本地卡片或红线立即热加载。
+
+> **定位说明**：MemCard 的核心定位是**白盒抗失忆情景记忆引擎**（保真度与跨宿主连续性优先），而非“滚动摘要”或“单纯省 Token 工具”。物理删除废稿、工具大输出存根与 Prompt Cache 前缀稳定带来的**省 Token 收益**，仅作为可选 **BYOK Proxy 模式**（`episodic-ctx serve`）的附带能力提供。
+
+---
+
+## 双模式对照：免 Key 伴生模式 vs. BYOK / Ollama 模式
+
+| 维度 | **免 Key 伴生模式（默认推荐）** | **BYOK / Ollama 模式（可选进阶）** |
+|---|---|---|
+| **核心定位** | 红线守护、防废案复活、单窗口压缩前抢救 + 压缩后续命、无损回溯原文、跨三端无缝交接、白盒 `/ui` | 具备全部抗失忆记忆能力，**并支持**自定义外部 API / 本机 Ollama 后台封包或 `/v1/*` 全接管代理 |
+| **是否需要额外 API Key** | **不需要**（直接复用对话内原生 `memcard_commit_card` 或同宿主未修改订阅 CLI） | 远端 BYOK 需填 `PRIMARY_API_KEY` / `GATEKEEPER_API_KEY`；本机 Ollama（`127.0.0.1:11434/v1`）免 Key |
+| **接入方式** | 一键安装官方 Hook + MCP（`memcard install`） | 伴生模式配置 `backend.provider: byok_http \| ollama`，或启动透明代理 `episodic-ctx serve` |
+| **宿主流量与合规边界** | 绝不劫持宿主 OAuth 凭据，绝不篡改宿主原始 `messages[]` | 代理模式仅处理用户显式指向 `127.0.0.1:8787` 的 `/v1/chat/completions`、`/v1/responses`、`/v1/messages` |
+| **省 Token 效果** | 非核心目标（后台开销极低或为 0，额度账单在 `/ui` 全透明） | **代理模式附带收益**：物理清废稿、工具大输出存根、Prompt Cache 前缀断点 |
+
+---
+
+## 30 秒快速上手
+
+环境要求：**Python 3.11+**，无需 Docker，无需外部向量数据库。
+
+```bash
+# 1. 安装
+pip install memcard-ctx
+# 或从源码目录安装：
+# pip install -e .
+
+# 2. （可选，零风险）纯离线扫描一份本地旧日志，2 秒看清上下文蒸发情况（0 API 调用）
+memcard audit path/to/transcript.jsonl
+
+# 3. 自动为本机已安装的宿主挂载官方 Hook 与 MCP（支持 Antigravity / Codex / Claude Code）
+memcard install
+# 也可单独指定宿主：
+# memcard install --target antigravity --lang bilingual
+# memcard install --target codex
+# memcard install --target claude
+
+# 4. 运行一键自检排障（可选 --fix 自动修复安全项）
+memcard doctor
+# memcard doctor --fix --dry-run
+
+# 5. 打开本地白盒面板
+memcard ui
+```
+
+---
+
+## 三大宿主安装与能力边界
+
+| 能力维度 | **Google Antigravity** | **OpenAI Codex** | **Claude Code** |
+|---|---|---|---|
+| **一键安装** | `memcard install --target antigravity [--lang bilingual\|zh\|en]` | `memcard install --target codex` | `memcard install --target claude` |
+| **官方扩展落点** | 原生插件目录（`~/.gemini/config/plugins/memcard/` 或 `<项目>/.agents/plugins/memcard/`）：`plugin.json`、`hooks.json`、`mcp_config.json`、`rules/AGENTS.md`、`skills/memcard/SKILL.md` | `~/.codex/hooks.json`（固定不可变 `CODEX_HOOK_COMMANDS`）+ `~/.codex/config.toml`（开启 `[features] hooks = true` 与 `[mcp_servers.memcard]`） | `~/.claude/settings.json`（默认命令 Hook，可选 `--claude-http-hook`）+ `~/.claude.json`（`mcpServers.memcard`） |
+| **压缩前抢救** | `Stop` 增量采集 + 越线触发 `[MEMCARD FOLD REQUIRED]` 原生免 Key 封卡指令 | 原生 `PreCompact` 限时同步抢救（超时 Fail-Open 绝不卡死） | 原生 `PreCompact` 限时同步抢救（超时 Fail-Open 绝不卡死） |
+| **压缩后 / 跨宿主回注** | `SessionStart` + `PreInvocation`（SQLite 持久化防抖，兼容旧窗口自动收到跨宿主新交接） | `SessionStart`（`startup` / `resume` / `compact` / `fork`） | `SessionStart`（`startup` / `resume` / `compact`） |
+| **免 Key 封卡驱动** | 桌面版在对话内直接调用 `memcard_commit_card` 零 Key 原生封卡（**无需安装 `agy` CLI**）；如装有 `agy` 亦支持 | 未修改官方 `codex exec`（自动跟随 `~/.codex/config.toml` 模型、兼容 Windows 11 MSIX 注册表发现）或 `memcard_commit_card` | 未修改官方 `claude -p`（`haiku` / `sonnet` + `--json-schema`）或 `memcard_commit_card` |
+| **白盒面板 UI** | 本地 `/ui` **+ 原生右侧边栏 MCP App（`ui://memcard/panel.html`）** | 本地 `/ui`（`memcard ui`）+ 可选 `--app` | 本地 `/ui`（`memcard ui`）+ 可选 `--app` |
+| **首次启用提示** | 如已打开 Antigravity 重载插件即可；绝不触碰 `~/.gemini/config/config.json` | 首次安装后在 Codex 内执行一次 `/hooks`（或在 Settings → Hooks）确认信任 3 条固定命令 | 安装完即生效 |
+
+### 官方合规与隐私硬红线
+
+- **只用官方未修改扩展点**：Plugins、Hooks、Rules、Skills、MCP / SEP-1865 MCP App 与未修改官方 CLI。
+- **零凭据窃取/中继**：绝不读取或转发任何宿主 OAuth / CSRF Token、`auth.json`、`state.vscdb`；全部子进程剥离宿主内部凭据环境变量，并注入 `MEMCARD_INTERNAL=1` 防递归死循环熔断。
+- **严格同宿主隔离**：绝不跨宿主借用别家订阅 CLI（例如 Codex 会话绝不会后台调用 `claude -p` 或 `agy -p`）。
+- **绝不静默扫盘**：启动、安装、打开面板时绝不自动扫描用户历史聊天目录。
+- **零静默外网发包**：免 Key 模式或 `byok_http` 未配 API Key 时，严禁向远端大模型域名发包。
+
+---
+
+## `/ui` 白盒面板与「从历史学习」冷启动
+
+执行 `memcard ui` 打开 `http://127.0.0.1:8787/ui`（在 Antigravity 内调用 `memcard_panel` 可在右侧边栏打开同一套单文件界面）：
+
+- **红线、Branch HEAD 与待办工作台**：随时编辑项目红线、分支进度摘要与最多 300 条待办；支持 **20 步 `Ctrl+Z` 工作区级撤销**与可折叠「已完成」待办一键恢复。
+- **4 槽冻结卡时间轴**：按宿主（`Antigravity` / `Codex` / `Claude Code`）清晰标注，支持展开/收起 100% 无损原文归档、在线修改热加载（自动标 `user_verified: true`）以及一键将卡片约束升格锁入红线。
+- **全账本秒搜（Universal Ledger Search）**：实时检索红线、HEAD、未完成/已完成待办、卡片 6 字段与未折叠活跃对话，纯 DOM `<mark>` 高亮并一键滚动定位。
+- **双语切换与零外链离线运行**：右上角一键切换 `中文 / EN`，卡片内容语言默认跟随当前对话主语言（`auto / zh / en`），无任何外部 CDN 依赖。
+- **「从历史学习」（`memcard bootstrap`）半路安装冷启动**：
+  - 项目做到一半才装 MemCard、账本空白且个人节奏样本 `n = 0`？
+  - 点击节奏面板标题栏的 **「从历史学习 / Import History」**（或终端运行 `memcard bootstrap --cwd .` 只读预览、加 `--apply` 生效）。
+  - **严格显式授权、仅匹配当前项目精确 `cwd`**：零 LLM 离线拟合你的个人折叠节奏基线（`weight = 0.6` 幂等写入，不重复灌权），可选导入最近 1 段未导入会话的末 20 轮上下文（0 费用），后台历史封卡默认关闭、按需勾选。
+
+---
+
+## 一键自检排障与安全自愈（`memcard doctor` + `/ui` 诊断抽屉）
+
+遇到虚拟环境变动、代码升级忘重启 Daemon、Claude HTTP Hook 端口漂移或配置语法写错时，直接运行自检：
+
+```bash
+# 人话分级体检报告（后台服务、命令行、三端宿主、配置与算力、递归熔断、SQLite 账本）
+memcard doctor --lang zh
+
+# 先预演可自动修复动作（严格 0 磁盘写入、0 进程操作）
+memcard doctor --fix --dry-run
+
+# 一键安全自愈（清理僵尸 daemon.json、启停/漂移重启 Daemon、修复已安装宿主的失效路径或过期端口）
+memcard doctor --fix
+
+# 导出 100% 脱敏排障包（自动打码用户名、路径、Token、API Key，不含任何对话/卡片正文，可直接贴 GitHub Issue）
+memcard doctor --bundle -o memcard-diagnostics.json
+
+# 机器可读输出
+memcard doctor --json         # 严格锁定 6 键兼容契约
+memcard doctor --report-json  # 完整结构化诊断报告
+```
+
+在 `/ui` 面板顶栏点击 **「自检排障 / Diagnostics」** 同样可按需刷新体检、执行 HTTP 安全修复、查看需终端执行的命令（如 `memcard daemon restart`）或一键复制脱敏排障包。
+
+**自动修复安全边界**：**绝不**替用户新装未安装过的宿主，**绝不**改动 `CODEX_HOOK_COMMANDS`，**绝不**修改任何记忆卡/原文归档/红线/待办数据，也**绝不**在 HTTP 响应中途杀死自身 Daemon。
+
+---
+
+## 可选 BYOK / Ollama 透明代理模式
+
+如果你的客户端支持自定义 OpenAI / Anthropic `base_url`（如 Cherry Studio、Cursor、Open WebUI、LobeChat 或自有 SDK），希望获得物理清理废稿 + 工具大输出存根 + Prompt Cache 前缀断点省流：
+
+```bash
+cp config.example.yaml config.yaml
+cp .env.example .env
+# 在 .env 中填入 PRIMARY_API_KEY 与 GATEKEEPER_API_KEY（本机 Ollama 填任意非空占位如 ollama）
+
+episodic-ctx serve --config config.yaml
+```
+
+将客户端 Base URL 指向 `http://127.0.0.1:8787/v1`（支持 `/v1/chat/completions`、`/v1/responses`、`/v1/messages`）。对话内支持 `/cards`、`/fold [主题]`、`/unfold ep_001 [追问]`、`/refold ep_001 [提示]`、`/pin show|add|remove`、`/snapshot`、`/status`。
+
+---
+
+## 本地白盒目录结构
+
+默认所有记忆落在 `~/.memcard/` 下，零污染你的 Git 仓库（如需团队共享红线与卡片，可在项目内执行 `memcard init --local`）：
+
+```text
+~/.memcard/
+├── config.yaml                          # 可选伴生配置覆盖
+├── index.db                             # 轻量 SQLite 索引（WAL 模式，零外部数据库）
+├── daemon.json / local.token            # 本地服务发现与 CSRF 令牌
+└── projects/
+    └── <repo_slug>_<hash8>/
+        ├── pinned_canon.md              # 项目级永久红线（跨分支、跨宿主共享）
+        ├── branches/
+        │   └── <branch>_<hash6>/
+        │       ├── state_snapshot.md    # 分支当前态 HEAD 与待办
+        │       ├── pending_tasks.json
+        │       └── handoff_meta.json    # 跨宿主交接元数据
+        └── sessions/
+            └── <session_id>/
+                ├── cards/
+                │   ├── ep_001.json      # 权威 4 槽冻结卡（手工编辑后自动热加载）
+                │   ├── ep_001.md        # 易读 Markdown 视图
+                │   └── history/         # /refold 时保留的历史版本
+                └── archive/
+                    ├── ep_001_raw.jsonl # 100% 无损原始对话归档
+                    └── blobs/           # 外部化存储的大段工具输出（代理模式）
+```
+
+---
+
+## 常用 CLI 速查
+
+| 命令 | 作用 |
+|---|---|
+| `memcard install [--target auto\|antigravity\|codex\|claude] [--uninstall]` | 幂等安装或干净卸载三端官方 Hook 与 MCP |
+| `memcard doctor [--fix] [--dry-run] [--bundle -o 文件] [--json] [--report-json]` | 一键自检排障、安全自愈或导出脱敏排障包 |
+| `memcard ui [--no-open]` | 拉起本地 Daemon 并打开 `http://127.0.0.1:8787/ui` 白盒面板 |
+| `memcard audit <transcript.jsonl\|.md> [--format rich\|json\|html]` | 零 API 离线失忆与双悬崖日志体检 |
+| `memcard bootstrap [--apply] [--fold] [--cwd 路径]` | 显式授权的项目历史发现与零 LLM 节奏基线冷启动 |
+| `memcard status` / `cards` / `pin` / `tasks` / `fold` / `unfold` / `refold` | 终端查看与管理项目状态、卡片、红线与待办 |
+| `memcard daemon start\|stop\|restart\|status` | 管理本地单写者后台服务 |
+| `memcard rhythm show\|lock\|unlock\|reset` | 查看、锁定或重置个人折叠节奏基线 `(T_hat, K_hat)` |
+
+---
+
+## 本地测试与可复现基准
+
+全部单元测试均使用纯本地合成数据与 Mock，**不发起任何外网 API 请求，不触碰本机真实配置**：
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+```
+
+仓库附带两套零隐私可复现基准：
+- `benchmarks/p2_offline.py`：纯合成数据离线延迟基准（冷卡 BM25 召回、SQLite 读取、45 卡账本加载与后台折叠并发前台响应耗时）。
+- `benchmarks/codex_ab_kit/`：零过拟合独立 `taskpulse` 对照盲测套件，用于公平对比原生 Codex 与 Codex + MemCard 在 `/compact` 前后的抗失忆表现。
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源。

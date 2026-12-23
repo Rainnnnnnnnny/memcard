@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memcard-ctx"
+version = "0.3.0"
+description = "MemCard: White-box anti-amnesia episodic memory engine across Antigravity, OpenAI Codex, and Claude Code."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    { name = "Rainnnnnnnnny" },
+]
+keywords = [
+    "ai",
+    "llm",
+    "coding-agent",
+    "episodic-memory",
+    "anti-amnesia",
+    "mcp",
+    "antigravity",
+    "codex",
+    "claude-code",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+]
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "httpx>=0.27.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "pyyaml>=6.0.1",
+    "typer>=0.12.0",
+    "rich>=13.7.0",
+    "python-dotenv>=1.0.1",
+    "mcp>=1.20.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.23.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Rainnnnnnnnny/memcard"
+Repository = "https://github.com/Rainnnnnnnnny/memcard"
+Issues = "https://github.com/Rainnnnnnnnny/memcard/issues"
+
+[project.scripts]
+memcard = "episodic_ctx.hook_entry:cli_main"
+episodic-ctx = "episodic_ctx.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]
+
+[tool.setuptools.package-data]
+episodic_ctx = ["ui/panel.html"]
