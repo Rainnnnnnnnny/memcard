@@ -240,7 +240,8 @@ def build_memcard_default_config(*, memcard_home: Path | None = None) -> AppConf
     """Build companion-mode MemCard defaults (zero-key auto backend, balanced fidelity, rhythm ON)."""
     home = (memcard_home or get_memcard_home()).resolve()
     return AppConfig(
-        backend=BackendConfig(provider="auto", neutral_cwd=home / "tmp" / "neutral_cwd"),
+        backend=BackendConfig(provider="auto", neutral_cwd=home / "tmp" / "neutral_cwd",
+                              timeout_primary_seconds=120.0),
         orchestration=OrchestrationConfig(
             gatekeeper_mode="semantic_llm",
             default_profile="engineering",

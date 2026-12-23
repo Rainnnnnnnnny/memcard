@@ -2,6 +2,21 @@
 
 All notable changes to MemCard (`memcard-ctx`) will be documented in this file.
 
+## [0.3.2] - 2026-12-23
+
+Live reliability, error observability, rhythm calibration accuracy, and `/ui` workbench polish release.
+
+### Fixed
+- **Structured Fold/Refold Error Handling & Timeout Headroom**: Replaced raw HTTP 500 leaks on `/api/v1/tools/{name}` and `/refold` with sanitized structured `502` / `504` responses (`backend_timeout`, `invalid_card_schema`, `backend_unavailable`, `invalid_backend_json`, `upstream_failure`) plus redacted `fold_failed` audit logging attributed to the exact session and harness (including implicit `memcard_refold` lookups). Increased companion-mode primary backend timeout from `45s` to `120s` (with matching `155s` MCP/App HTTP read headroom, overridable via `config.yaml`) and unified `422 / 502 / 504` detail surfacing across `call_tool`, `commit_native_card`, and `dispatch_app_api` without replaying mutating requests.
+- **Personal Rhythm Protection & Verbatim Native Fold Anchors**: Prevented pressure-nudge and `120k`-cliff native folds from skewing personal natural-closure `t_hat` baselines across projects while preserving historical observations and normal manual fold learning. Native Antigravity `[MEMCARD FOLD REQUIRED]` nudges now pass `session_id`, exact stored `turn_range`, and up to 12 verbatim short anchor examples (with XML wrapper tags such as `<USER_REQUEST>` safely stripped on line boundaries).
+- **Empty-Shell Filtering, Multi-Session Selection & Context Meter Alignment**: Filtered `0-turn / 0-card` empty shell sessions from `/ui` session lists, active counts, and fold candidates while preserving lossless host billing telemetry before the first completed turn. Aligned `overview()` context-window metering with the visible active session, refused ambiguous unaddressed multi-session folds/commits unless `session_id` is explicitly provided, and preserved multi-session `Fold Now` dropdown selection across 5-second `/ui` polling refreshes.
+- **Anti-Self-Echo Stripping Hardening (`strip_memcard_context`)**: Hardened packet stripping to protect user prose, code blocks discussing MemCard markers, and truncated packets from accidental deletion while remaining backward-compatible with legacy inline prefix packets.
+- **Antigravity 512K Context Window Inference**: Scoped `infer_model_context_window` by host so Antigravity Gemini sessions infer Antigravity's `512k` default context cap (instead of Gemini API's `1M` raw cap), keeping `/ui` percentage bars and warning colors aligned with Antigravity while preserving `1M` for non-Antigravity/explicit-`1m` models.
+- **`/ui` Widescreen Alignment & Handoff Trail Compaction**: Centered `#build-warning` (`max-width: 1312px`) to match the main workspace grid on ultrawide monitors and compacted `#handoff-trail` to the latest 4 harness hops with full history on hover.
+
+### Changed
+- **Dedicated macOS CI Workflow (`.github/workflows/ci-macos.yml`)**: Split GitHub-hosted `macos-latest` runs into a dedicated workflow and upgraded all official GitHub Actions to Node 24 native majors so the primary Ubuntu + Windows + Build/Smoke/Privacy `ci.yml` badge stays reliably green with zero deprecation warnings.
+
 ## [0.3.1] - 2026-12-23
 
 Open-source polish, cross-platform CI/CD automation, and community onboarding release.

@@ -644,7 +644,7 @@
     .bootstrap-toolbar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .bootstrap-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
     #build-warning, strong.fold-hint { background:#ffedb8; color:#624100; padding:10px 14px; border-radius:8px; }
-    #build-warning { margin:12px 3%; }
+    #build-warning { max-width: 1312px; width: calc(100% - 48px); margin: 12px auto; }
     #branch-context-status summary { cursor:pointer; padding:8px 0; font-weight:600; }
     #branch-context-status pre { max-height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
     .diff-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:12px; width:100%; }
@@ -1631,6 +1631,7 @@
       warning.hidden=embedded || (backendCurrent && loaded===disk);
       warning.textContent=warning.hidden?'':t(backendCurrent && loaded?'reloadPage':'drift');
     }
+    let foldSelection='';
     function previewPanels(status,d){
       const x=d.branch_context, r=d.rhythm.find(v=>v.task_type==='engineering') || d.rhythm[0];
       const curTurns=x.current_active_turns ?? x.total_active_turns;
@@ -1643,7 +1644,22 @@
         const reason=cliff?(lang==='zh'?'（当前上下文已超 120k 遗忘拐点） ':'(context ≥ 120k cliff) '):'';
         el(status,x.rhythm_fold_recommended?'strong':'div',(x.rhythm_fold_recommended?t('recommend')+reason:'')+hint,'fold-hint');
       }
-      if(d.can_auto_fold && x.total_active_turns && d.fold_session_id){
+      const choices=(x.active_sessions || []).filter(row=>d.fold_candidates?.includes(row.session_id));
+      if(!choices.some(row=>row.session_id===foldSelection))foldSelection='';
+      if(!d.fold_session_id && choices.length){
+        const select=el(status,'select');
+        select.append(new Option(lang==='zh'?'请选择要封卡的会话':'Select a session to fold',''));
+        for(const row of choices){
+          select.append(new Option(row.source_harness+' · '+(row.display_label || row.session_id),row.session_id));
+        }
+        const fold=button(status,t('fold'),async()=>{
+          if(!select.value || d!==lastOverview || d.project_id!==project.value || d.git_branch!==branch.value)return;
+          await save('/tools/memcard_fold',{project_id:d.project_id,branch:d.git_branch,session_id:select.value},'POST');
+        });
+        select.value=foldSelection;
+        fold.disabled=!foldSelection;
+        select.onchange=()=>{foldSelection=select.value;fold.disabled=!select.value;};
+      }else if(d.can_auto_fold && x.total_active_turns && d.fold_session_id){
         button(status,t('fold'),async()=>{
           if(d!==lastOverview || d.project_id!==project.value || d.git_branch!==branch.value)return;
           await save('/tools/memcard_fold',{project_id:d.project_id,branch:d.git_branch,session_id:d.fold_session_id},'POST');
@@ -1712,11 +1728,12 @@
     }
     function visibleSessions(d){
       const cardSessions=new Set(d.cards.map(c=>c.session_id));
-      const isVisibleSession=row=>row.folded_cards>0 || row.active_turns>0 || row.current_context_tokens>0 ||
-        row.total_tokens>0 || !!row.in_flight || cardSessions.has(row.session_id);
+      const isVisibleSession=row=>row.folded_cards>0 || row.active_turns>0 || cardSessions.has(row.session_id);
       return (d.branch_context?.active_sessions || []).filter(isVisibleSession);
     }
     function showStatus(d){
+      if(lastOverview?.project_id!==d.project_id || lastOverview?.git_branch!==d.git_branch ||
+         !d.branch_context || d.fold_session_id)foldSelection='';
       checkBuild(d);
       const selected=projects.find(row=>row.project_id===d.project_id);
       if(selected && d.display_name && selected.display_name!==d.display_name){
@@ -1787,7 +1804,10 @@
       br=base+'/branches/'+d.branch_dir;
       $('notice').textContent='';
       $('budget-badge').textContent=d.budget_tier;
-      $('handoff-trail').textContent=d.cards.map(c=>c.source_harness).filter((v,i,a)=>v!==a[i-1]).join(' → ') || t('noHandoff');
+      const trail=$('handoff-trail');
+      const hops=d.cards.map(c=>c.source_harness).filter((v,i,a)=>v!==a[i-1]);
+      trail.title=hops.join(' → ');
+      trail.textContent=hops.length>4 ? '… → '+hops.slice(-4).join(' → ') : trail.title || t('noHandoff');
       const canonEditor=$('pinned-canon-editor');
       canonEditor.value=d.pinned_canon;
       canonEditor.rows=Math.min(12,Math.max(5,(d.pinned_canon || '').split('\n').length+2));
@@ -1866,7 +1886,7 @@
     function statusSignature(d){
       // Changes in quota, ownership and rhythm need not change the ledger digest.
       return JSON.stringify([d.branch_context,d.handoff,d.quota,d.rhythm,d.proposals,
-        d.display_name,d.can_auto_fold,d.fold_hint,d.backend_info,d.card_language,d.native_commit_count,d.budget_tier]);
+        d.display_name,d.can_auto_fold,d.fold_candidates,d.fold_hint,d.backend_info,d.card_language,d.native_commit_count,d.budget_tier]);
     }
     let seenHandoffKey=null, arrival=null;
     function showArrival(){

@@ -23,6 +23,15 @@ NATURAL_TRIGGERS: frozenset[str] = frozenset({"is_close", "topic_shift", "manual
 EXCLUDED_TRIGGERS: frozenset[str] = frozenset({"detox", "emergency", "safety_guardrail"})
 
 
+def fold_pressure(turns, prose, context, folded, rhythm):
+    """Shared recommendation. Hooks separately enforce a two-turn interruption floor."""
+    if context >= 120_000 and (not folded or turns >= max(2, rhythm.t_hat * 0.5)):
+        return "cliff"
+    if turns >= rhythm.t_hat or prose >= rhythm.k_hat:
+        return "pressure"
+    return None
+
+
 def clamp(value: float, lo: float, hi: float) -> float:
     return max(lo, min(hi, value))
 

@@ -16,6 +16,17 @@ def _is_anchor_too_long(quote: str) -> bool:
     return len(quote) > 15
 
 
+def anchor_sample(turn):
+    """Use a verbatim span accepted by the same evidence and quote rules as validation."""
+    for text in _evidence(turn):
+        # Keep a hard boundary between spans so the quote remains verbatim.
+        plain = re.sub(r'</?[A-Za-z_][\w.:-]*(?:\s[^<>]*)?/?>', '\n', text or "")
+        match = re.search(r'[^\s"“”<>\[\]](?:[^"“”<>\[\]\r\n]{0,14})', plain)
+        if match:
+            return f'[T{turn.turn_id}] "{match[0].rstrip()}"'
+    return f"[T{turn.turn_id}] (no quotable text)"
+
+
 def _evidence(turn):
     yield turn.user_content
     yield turn.assistant_content

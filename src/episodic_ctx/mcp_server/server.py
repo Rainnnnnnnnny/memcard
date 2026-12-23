@@ -18,6 +18,7 @@ from episodic_ctx.storage.sqlite_repo import resolve_project_display_names
 from typing import Any, Literal
 import asyncio
 import hashlib
+import httpx
 import json
 import re
 import uuid
@@ -110,9 +111,13 @@ async def live_ui_url(home):
     return f"{state.base_url}/ui" if state else None
 
 
-def infer_model_context_window(model: str) -> int:
+def infer_model_context_window(model: str, *, harness: str | None = None) -> int:
     name = model.lower()
-    if "gemini" in name or ("claude" in name and "1m" in name):
+    if "gemini" in name:
+        if harness == "antigravity" and "1m" not in name:
+            return 512_000
+        return 1_000_000
+    if "claude" in name and "1m" in name:
         return 1_000_000
     if "claude" in name or name.startswith(("o1", "o3", "o4")):
         return 200_000
@@ -139,19 +144,22 @@ def overview(engine, m, s, *, include_cards=False):
         pinned = m.load_project_pinned_canon(s)
         handoff = m.load_handoff_meta(s)
         cards = m.list_project_cards(s, branch=s.git_branch)
-        sessions = m.repo.branch_session_stats(s.project_id, s.git_branch)
+        # Host telemetry can precede the first complete turn. Preserve billed usage
+        # without advertising those rows as sessions or fold candidates.
+        telemetry = m.repo.branch_session_stats(s.project_id, s.git_branch)
+        sessions = [r for r in telemetry if r["active_turns"] or r["folded_cards"]]
         for row in sessions:
             sid = row["session_id"]
             row["in_flight"] = (sid in getattr(engine, "_in_flight_folds", ())
                                 or sid in getattr(engine, "_rescue_tasks", {}))
         busy = [row["session_id"] for row in sessions if row["in_flight"]]
-        # An empty SessionStart has no step or buffer to report yet.
-        active = next((r for r in sessions if r["host_context_tokens"] or r["active_turns"]),
-                      sessions[0] if sessions else {})
-        current = active.get("current_context_tokens", 0)
-        model = active.get("host_model", "")
-        captured = active.get("host_context_window", 0)
-        inferred = infer_model_context_window(model)
+        active = next((r for r in sessions if r["active_turns"]), sessions[0] if sessions else {})
+        meter = active or next((r for r in telemetry if r["host_context_tokens"]), None) or next(
+            (r for r in telemetry if r["host_model"] or r["host_context_window"]), {})
+        current = meter.get("current_context_tokens", 0)
+        model = meter.get("host_model", "")
+        captured = meter.get("host_context_window", 0)
+        inferred = infer_model_context_window(model, harness=meter.get("source_harness"))
         window = captured or inferred or cfg.context_window_tokens
         source = "captured" if captured else "model_inferred" if inferred else "config"
         context = dict(current_context_tokens=current,
@@ -162,7 +170,7 @@ def overview(engine, m, s, *, include_cards=False):
                        current_active_turns=active.get("active_turns", 0),
                        current_active_prose_tokens=active.get("active_prose_tokens", 0),
                        current_active_io_tokens=active.get("active_io_tokens", 0),
-                       total_main_tokens=sum(row["total_tokens"] for row in sessions))
+                       total_main_tokens=sum(row["total_tokens"] for row in telemetry))
         for key in ("active_turns", "active_prose_tokens", "active_io_tokens"):
             context["total_" + key] = sum(row[key] for row in sessions)
         data = dict(ui_url=getattr(engine, "ui_url", None), daemon_build_id=PROCESS_BUILD_ID,
@@ -179,9 +187,9 @@ def overview(engine, m, s, *, include_cards=False):
     turns = context["current_active_turns"]
     prose = context["current_active_prose_tokens"]
     folded = active.get("folded_cards", 0)
-    cliff_due = current >= 120_000 and (folded == 0 or turns >= max(2, rhythm.t_hat * 0.5))
-    context["rhythm_fold_recommended"] = turns > 0 and (
-        turns >= rhythm.t_hat or prose >= rhythm.k_hat or cliff_due)
+    from episodic_ctx.rhythm.estimator import fold_pressure
+    context["rhythm_fold_recommended"] = turns > 0 and bool(
+        fold_pressure(turns, prose, current, folded, rhythm))
     version = (window, source, model, data["pinned_sha256"], data["head_sha256"],
                [(t.id, t.status, t.priority, t.text) for t in tasks],
                [(c.session_id, c.episode_id, c.revision) for c in cards],
@@ -246,6 +254,12 @@ async def dispatch(engine,m,name,args, *, selected_scope=None):
             return {"cards":recall_cold_cards(args["query"],cards,dirty_files=files,explicit_query=True,max_results=args.get("limit",3))}
         return {"cards":cards[-max(1,args.get("limit",20)):]}
     sessions = [x for x in m.repo.list_sessions() if x.project_id==s.project_id and x.git_branch==s.git_branch]
+    if name == "memcard_fold" and not args.get("session_id"):
+        active = [r["session_id"] for r in m.repo.branch_session_stats(s.project_id, s.git_branch)
+                  if r["active_turns"] and (not args.get("harness") or args["harness"] == r["source_harness"])]
+        if len(active) > 1:
+            raise ValueError(f"Ambiguous fold, specify session_id: {active}")
+        sessions = [x for x in sessions if x.session_id in active]
     eid = args.get("episode_id","")
     if eid and not re.fullmatch(r"ep_\d{3,}|blob_[0-9a-f]{6,16}",eid):
         raise ValueError("Invalid archive id")
@@ -264,7 +278,11 @@ async def dispatch(engine,m,name,args, *, selected_scope=None):
                 decision = GateDecision(should_fold=True,is_close=True,topic_shift=False,complexity="high",
                                         trigger_source="manual_cmd",reason="manual fold")
                 view = scoped_engine(engine, m, s, harness=meta.source_harness)
-                card = await fold_branch(view, m, s, sid, decision, turns, args.get("topic_hint"))
+                try:
+                    card = await fold_branch(view, m, s, sid, decision, turns, args.get("topic_hint"))
+                except (RuntimeError, TimeoutError, httpx.TimeoutException) as exc:
+                    exc.fold_sid = sid
+                    raise
                 if card:
                     return {"card": card}
                 raced = True
@@ -287,7 +305,11 @@ async def dispatch(engine,m,name,args, *, selected_scope=None):
             raise ValueError(f"Ambiguous {eid}, specify session_id or harness: {candidates}")
         view = scoped_engine(engine, m, s, harness=meta.source_harness)
         if name == "memcard_refold":
-            return {"card": await view.refold_episode(sid, eid, args.get("hint"))}
+            try:
+                return {"card": await view.refold_episode(sid, eid, args.get("hint"))}
+            except (RuntimeError, TimeoutError, httpx.TimeoutException) as exc:
+                exc.fold_sid = sid
+                raise
         if blob is not None:
             result = {"blob": blob}
         else:
@@ -309,11 +331,22 @@ def _is_mutating_mcp_tool(name: str, args: dict[str, Any]) -> bool:
     return name == "memcard_tasks" and args.get("action") in ("add", "done", "remove", "update")
 
 
+def tool_response_json(response: httpx.Response) -> Any:
+    if response.status_code in (422, 502, 504):
+        try:
+            detail = response.json()["detail"]
+        except (ValueError, KeyError, TypeError):
+            pass
+        else:
+            raise httpx.HTTPStatusError(f"HTTP {response.status_code}: {detail}",
+                                        request=response.request, response=response)
+    return response.raise_for_status().json()
+
+
 async def call_tool(name,args,*,daemon_url=None,memcard_home=None):
-    import httpx
     from fastapi.encoders import jsonable_encoder
     from episodic_ctx.config import get_memcard_home
-    from episodic_ctx.daemon.lifecycle import read_daemon_state,companion_config
+    from episodic_ctx.daemon.lifecycle import read_daemon_state,companion_config,fold_request_timeout
     home = Path(memcard_home) if memcard_home else get_memcard_home()
     state = read_daemon_state(memcard_home=home)
     url = daemon_url or (state.base_url if state else None)
@@ -326,8 +359,11 @@ async def call_tool(name,args,*,daemon_url=None,memcard_home=None):
             write = _is_mutating_mcp_tool(name, args)
             timeout = 65.0 if name in ("memcard_fold", "memcard_refold") else (15.0 if write else 5.0)
             async with httpx.AsyncClient(trust_env=False,timeout=timeout) as client:
-                response = await client.post(url+"/api/v1/tools/"+name,json=args,headers=headers)
-                result = response.raise_for_status().json()
+                options = {}
+                if name in ("memcard_fold", "memcard_refold"):
+                    options["timeout"] = fold_request_timeout(home)
+                response = await client.post(url+"/api/v1/tools/"+name,json=args,headers=headers,**options)
+                result = tool_response_json(response)
                 if name == "memcard_status":
                     result["ui_url"] = await live_ui_url(home)
                 return result

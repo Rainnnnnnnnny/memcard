@@ -634,7 +634,7 @@ class SQLiteRepository:
                          (branch_sid, parent_sid, branch_turn_id, parent.profile, now, now))
             return self._row_to_session(conn.execute("SELECT * FROM sessions WHERE session_id=?", (branch_sid,)).fetchone())
 
-    def branch_session_stats(self, project_id: str, branch: str) -> list[dict]:
+    def branch_session_stats(self, project_id: str, branch: str, *, include_empty: bool = True) -> list[dict]:
         # Same active predicate as get_active_turns, without materializing transcripts.
         with self._lock, self._connect() as conn:
             rows = conn.execute("""
@@ -651,8 +651,9 @@ class SQLiteRepository:
                             ELSE COALESCE(SUM(t.token_estimate),0) END AS total_tokens
                 FROM sessions s LEFT JOIN turns t ON t.session_id=s.session_id AND t.rolled_back=0
                 WHERE s.project_id=? AND s.git_branch=?
-                GROUP BY s.session_id ORDER BY s.updated_at DESC, s.session_id
-            """, (project_id, branch))
+                GROUP BY s.session_id HAVING ? OR COUNT(t.turn_id)>0 OR s.episode_count>0
+                ORDER BY s.updated_at DESC, s.session_id
+            """, (project_id, branch, include_empty))
             stats = [dict(row) for row in rows]
         for row in stats:
             row["current_context_tokens"] = (row["host_context_tokens"] or

@@ -222,7 +222,7 @@ async def run_cli(driver, binary, args, messages, tier, timeout):
             await asyncio.shield(_stop_cli(proc, job))
             if isinstance(exc, asyncio.CancelledError):
                 raise
-            raise BackendError(f"{driver.name} timeout") from exc
+            raise BackendError(f"{driver.name} timeout after {timeout:g}s") from exc
     except OSError as exc:
         raise BackendError(str(exc)) from exc
     finally:

@@ -8,19 +8,23 @@ import os
 import re
 import sqlite3
 import threading
+import time
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from episodic_ctx.builder.handoff_renderer import render_handoff_context
 from episodic_ctx.builder.recall import recall_cold_cards
+from episodic_ctx.consolidator.consolidator import ConsolidationSchemaError
 from episodic_ctx.daemon.routes_hooks import bind_engine_harness, scoped_engine
+from episodic_ctx.llm.client import UpstreamLLMError
 from episodic_ctx.harnesses.git_context import get_git_dirty_files
 from episodic_ctx.models import EpisodeCard, PendingTask, TaskType
 from episodic_ctx.onboarding.bootstrap import HistoryChanged, discover_project_transcripts, apply_bootstrap
@@ -282,13 +286,12 @@ def create_ui_router(
             activity = conn.execute("""
                 SELECT project_id, git_branch, MAX(updated_at) AS updated_at, MAX(has_data) AS has_data FROM (
                     SELECT project_id, git_branch, updated_at,
-                           CASE WHEN turn_count > 0 OR episode_count > 0 OR host_context_tokens > 0
-                                OR host_total_tokens > 0 THEN 1 ELSE 0 END AS has_data
-                    FROM sessions
+                           (turn_count > 0 OR episode_count > 0) AS has_data
+                    FROM sessions WHERE turn_count > 0 OR episode_count > 0 OR ?
                     UNION ALL
                     SELECT project_id, git_branch, updated_at, 1 AS has_data FROM branch_handoffs
                 ) GROUP BY project_id, git_branch ORDER BY has_data DESC, updated_at DESC, project_id, git_branch
-            """)
+            """, (bool(app_track.get()),))
             latest = next(
                 ({k: r[k] for k in ("project_id", "git_branch", "updated_at")} for r in activity if (r[0], r[1]) in allowed),
                 None,
@@ -318,21 +321,33 @@ def create_ui_router(
         from episodic_ctx.daemon.lifecycle import compute_code_build_id
         data = overview(engine, m, s, include_cards=True)
         data["disk_build_id"] = compute_code_build_id()
-        data.update(await fold_status(data["branch_context"]["active_sessions"]))
+        sessions = data["branch_context"]["active_sessions"]
+        # A pending first turn may identify a backend, but is never a fold target.
+        data.update(await fold_status(sessions or m.repo.branch_session_stats(s.project_id, s.git_branch)))
         if not data["ui_url"]:
             data["ui_url"] = await live_ui_url(m.memcard_home)
         return data
 
     async def fold_status(sessions):
-        target = next((r for r in sessions if r["active_turns"]), None)
-        active = target or next((r for r in sessions if r.get("host_context_tokens")),
-                                sessions[0] if sessions else {})
+        candidates = [r for r in sessions if r["active_turns"]]
+        target = candidates[0] if len(candidates) == 1 else None
+        active = candidates[0] if candidates else next(
+            (r for r in sessions if r.get("host_context_tokens")), sessions[0] if sessions else {})
         host = active.get("source_harness")
         backend = bind_engine_harness(engine, host).backend
-        try:
-            available = (await backend.probe()).available if hasattr(backend, "probe") else False
-        except (OSError, RuntimeError, ValueError):
-            available = False
+
+        async def can_fold(driver):
+            try:
+                return (await driver.probe()).available if hasattr(driver, "probe") else False
+            except (OSError, RuntimeError, ValueError):
+                return False
+
+        available = await can_fold(backend)
+        by_host = {host: available}
+        for row in candidates:
+            harness = row["source_harness"]
+            if harness not in by_host:
+                by_host[harness] = await can_fold(bind_engine_harness(engine, harness).backend)
         hint = "" if available else (
             "Desktop Antigravity folds natively in chat via memcard_commit_card (zero key), "
             if host == "antigravity" or getattr(backend, "name", "") == "antigravity"
@@ -349,7 +364,8 @@ def create_ui_router(
             if hasattr(backend, "tier_summary"):
                 info.update(backend.tier_summary())
         return dict(can_auto_fold=available, fold_hint=hint, backend_info=info,
-                    fold_session_id=target["session_id"] if target else None)
+                    fold_session_id=target["session_id"] if target else None,
+                    fold_candidates=[r["session_id"] for r in candidates if by_host[r["source_harness"]]])
 
     # Private read-only views never participate in normal ledger publication.
     preview_lock = threading.Lock()
@@ -383,7 +399,7 @@ def create_ui_router(
 
     def preview_snapshot(s, harness, files):
         project_id = s.project_id
-        sessions = m.repo.branch_session_stats(project_id, s.git_branch)
+        sessions = m.repo.branch_session_stats(project_id, s.git_branch, include_empty=False)
         labels = {row["session_id"]: row["display_label"] for row in sessions}
         turns = m.repo.recent_active_turns(project_id, s.git_branch)
         for row in turns:
@@ -520,13 +536,39 @@ def create_ui_router(
         view,_ = lookup(project_id,session_id,episode_id)
         return {"turns":view.ledger.load_raw_archive(session_id,episode_id)}
 
+    def fold_failure(exc, name, sid, started):
+        # CLI stderr and validation exceptions may echo prompts, tokens or entire cards.
+        cause = exc.__cause__
+        timeout = any(isinstance(err, (TimeoutError, httpx.TimeoutException)) for err in (exc, cause))
+        code = "upstream_failure"
+        if timeout:
+            code = "backend_timeout"
+        elif isinstance(exc, ConsolidationSchemaError):
+            code = "invalid_card_schema"
+        elif "not found" in str(exc).lower() or isinstance(cause, FileNotFoundError):
+            code = "backend_unavailable"
+        elif "json" in str(exc).lower():
+            code = "invalid_backend_json"
+        meta = m.repo.get_session(sid) if sid else None
+        detail = dict(code=code, error=type(exc).__name__, tool=name,
+                      harness=meta.source_harness if meta else None,
+                      elapsed_ms=round((time.monotonic()-started)*1000),
+                      upstream_status=getattr(exc, "status_code", None))
+        if timeout:
+            detail["primary_timeout_seconds"] = engine.config.backend.timeout_primary_seconds
+        detail["audit_id"] = m.repo.record_audit_event(sid or "daemon", "fold_failed", detail)
+        return HTTPException(504 if timeout else 502, detail)
+
     @api.post(card_path+"/refold")
     async def refold(project_id:str,session_id:str,episode_id:str,body:dict|None=None):
         view,_ = lookup(project_id,session_id,episode_id)
+        started = time.monotonic()
         try:
             return {"card": await view.refold_episode(session_id, episode_id, (body or {}).get("hint"))}
         except ConcurrencyConflictError as exc:
             raise HTTPException(409, str(exc)) from exc
+        except (UpstreamLLMError, TimeoutError, httpx.TimeoutException, ConsolidationSchemaError) as exc:
+            raise fold_failure(exc, "memcard_refold", session_id, started) from exc
 
     @api.post(base+"/proposals/{pid}/{action}")
     async def proposal(project_id:str,pid:int,action:str):
@@ -631,6 +673,7 @@ def create_ui_router(
 
     @api.post("/tools/{name}")
     async def tools(name:str,body:dict):
+        started = time.monotonic()
         if app_track.get() is not None:
             body["task_track"] = app_track.get()
         try:
@@ -641,6 +684,8 @@ def create_ui_router(
                 selected = scope(body["project_id"], body.get("branch"), require_known=True)
                 return await dispatch(engine, m, name, body, selected_scope=selected)
             return await dispatch(engine,m,name,body)
+        except (UpstreamLLMError, TimeoutError, httpx.TimeoutException, ConsolidationSchemaError) as exc:
+            raise fold_failure(exc, name, getattr(exc, "fold_sid", body.get("session_id")), started) from exc
         except (KeyError,ValueError) as exc:
             raise HTTPException(422,str(exc))
 

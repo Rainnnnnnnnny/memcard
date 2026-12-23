@@ -13,17 +13,28 @@ from episodic_ctx.models import HarnessKind, Turn
 MEMCARD_CONTEXT_START = "<!-- MEMCARD_CONTEXT_START -->"
 MEMCARD_CONTEXT_END = "<!-- MEMCARD_CONTEXT_END -->"
 
-_SELF_ECHO_RE = re.compile(
-    re.escape(MEMCARD_CONTEXT_START) + r".*?" + re.escape(MEMCARD_CONTEXT_END),
-    re.DOTALL,
-)
+_LEADING_SPACE = re.compile(r"\s*")
 
 
 def strip_memcard_context(text: str) -> str:
-    """Remove MemCard's own injected context blocks so they are never re-consolidated into cards."""
+    """Strip complete leading packets only. A nested start invalidates a truncated packet."""
     if not text or MEMCARD_CONTEXT_START not in text:
         return text
-    return _SELF_ECHO_RE.sub("", text).strip()
+    pos = 0
+    while True:
+        start = _LEADING_SPACE.match(text, pos).end()
+        if not text.startswith(MEMCARD_CONTEXT_START, start):
+            break
+        body = start + len(MEMCARD_CONTEXT_START)
+        end = text.find(MEMCARD_CONTEXT_END, body)
+        if end < 0 or text.find(MEMCARD_CONTEXT_START, body, end) >= 0:
+            break
+        content = text[body:end]
+        # Older adapters joined an inline echo directly to the next user message.
+        if "\n" in content and not (content.lstrip().startswith("[MEMCARD ") and content.endswith("\n")):
+            break
+        pos = end + len(MEMCARD_CONTEXT_END)
+    return text[pos:].strip() if pos else text
 
 
 @dataclass(frozen=True)

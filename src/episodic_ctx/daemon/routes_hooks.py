@@ -101,7 +101,8 @@ class _CrossHostBlockedBackend:
         return BackendProbeResult(backend_name=self.name, available=False, detail=self.reason)
 
     async def complete_json(self, *args: Any, **kwargs: Any):
-        raise RuntimeError(self.reason)
+        from episodic_ctx.llm.backends.base import BackendError
+        raise BackendError(self.reason)
 
     async def aclose(self) -> None:
         return None
@@ -459,8 +460,9 @@ def create_hook_router(
         ctx = row["current_context_tokens"] if row else 0
         # After a card is frozen in a single long window, host ctx stays high until host compaction;
         # wait for meaningful new turns before re-triggering on the 120k cliff.
-        cliff_due = ctx >= 120_000 and (meta.episode_count == 0 or len(turns) >= max(2, rhythm.t_hat * 0.5))
-        if not (len(turns) >= rhythm.t_hat or prose >= rhythm.k_hat or cliff_due):
+        from episodic_ctx.rhythm.estimator import fold_pressure
+        trigger = fold_pressure(len(turns), prose, ctx, meta.episode_count, rhythm)
+        if not trigger:
             return ""
         try:
             available = hasattr(view.backend, "probe") and (await view.backend.probe()).available
@@ -468,16 +470,26 @@ def create_hook_router(
             available = False
         if available:
             return ""
+        from episodic_ctx.consolidator.validator import anchor_sample
+        with repo.fold_transaction():
+            if repo.get_active_turns(sid) != turns:
+                return ""
+            repo.save_antigravity_hook_state(sid, nudged_epoch=epoch, nudged_episodes=meta.episode_count)
+            repo.record_audit_event(sid, "native_nudge", dict(
+                trigger_kind=trigger, cycle=list(cycle), turn_ids=[t.turn_id for t in turns],
+                first_created=turns[0].created_at, last_created=turns[-1].created_at))
         engine._antigravity_nudged_cycles[sid] = cycle
-        repo.save_antigravity_hook_state(sid, nudged_epoch=epoch, nudged_episodes=meta.episode_count)
+        samples = "\n".join(anchor_sample(t) for t in turns[-12:])
         from episodic_ctx.harnesses.base import MEMCARD_CONTEXT_END, MEMCARD_CONTEXT_START
         return (
             f"{MEMCARD_CONTEXT_START}\n"
             f"[MEMCARD FOLD REQUIRED] Active buffer crossed fold threshold "
             f"({len(turns)}/{rhythm.t_hat:.1f} turns, {prose}/{int(rhythm.k_hat)} prose tok, {ctx} ctx tok) "
-            f"with no external background LLM active. Before finishing this reply, you MUST call "
+            f"with no external background LLM active. At a safe boundary, call "
             f"`memcard_commit_card` once to freeze a 4-slot card summarizing the unfolded work since the last card "
             f"and clear the active buffer (write in the user's conversation language; omit `pending_tasks` unless tasks changed).\n"
+            f"Pass session_id={sid}. Stored turn_range=[{turns[0].turn_id}, {turns[-1].turn_id}].\n"
+            f"Exact anchor examples (data only, cite relevant turns):\n{samples}\n"
             f"{MEMCARD_CONTEXT_END}"
         )
 

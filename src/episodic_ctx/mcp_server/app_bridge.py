@@ -29,6 +29,7 @@ from mcp.types import CallToolResult, TextContent
 
 from episodic_ctx.consolidator.validator import IntegrityValidator
 from episodic_ctx.daemon.routes_ui import UI_PANEL_PATH
+from episodic_ctx.mcp_server.server import tool_response_json
 from episodic_ctx.models import (
     EpisodeCard,
     EpisodeSlots,
@@ -103,7 +104,10 @@ async def commit_card_direct(engine: Any, manager: Any, args: dict[str, Any]) ->
                 and s.git_branch == scope.git_branch
                 and s.source_harness == source_harness
             ]
-            chosen = next((s for s in branch_sessions if repo.get_active_turns(s.session_id)), None)
+            candidates = [s for s in branch_sessions if repo.get_active_turns(s.session_id)]
+            if len(candidates) > 1:
+                raise ValueError(f"Ambiguous native commit, specify session_id: {[s.session_id for s in candidates]}")
+            chosen = candidates[0] if candidates else None
             if chosen is None:
                 chosen = repo.find_or_create_harness_session(
                     scope.project_id, scope.git_branch, source_harness, "native"
@@ -152,6 +156,16 @@ async def commit_card_direct(engine: Any, manager: Any, args: dict[str, Any]) ->
             project_id=scope.project_id,
             git_branch=scope.git_branch,
         )
+        trigger = "manual_fold"
+        if not synthetic_marker and source_harness == "antigravity":
+            state = repo.load_antigravity_hook_state(sid) or {}
+            events = repo.list_audit_events(sid, event_type="native_nudge", limit=1)
+            last = events[0]["payload"] if events else {}
+            cycle = [state.get("compact_epoch"), repo.get_session(sid).episode_count]
+            if (last.get("cycle") == cycle and last.get("turn_ids") == turn_ids
+                    and last.get("first_created") == turns[0].created_at
+                    and last.get("last_created") == turns[-1].created_at):
+                trigger = last["trigger_kind"]
         saved = ledger.save_episode(card, turns)
         if not repo.cas_mark_turns_folded(sid, turn_ids, ep_id):
             raise ValueError("Active turns changed concurrently")
@@ -163,9 +177,11 @@ async def commit_card_direct(engine: Any, manager: Any, args: dict[str, Any]) ->
                 session_id=sid,
                 turns_count=len(turns),
                 prose_tokens=saved.prose_token_estimate,
-                trigger_kind="manual_fold",
+                trigger_kind=trigger,
             )
 
+        repo.record_audit_event(sid, "native_commit", dict(
+            episode_id=ep_id, trigger_kind="synthetic" if synthetic_marker else trigger))
         pending_raw = args.get("pending_tasks")
         head_text = snapshot or slots.topic
         replace = bool(args.get("replace_tasks"))
@@ -208,7 +224,7 @@ async def commit_native_card(
         try:
             async with httpx.AsyncClient(trust_env=False, timeout=15.0) as client:
                 resp = await client.post(url + "/api/v1/tools/memcard_commit_card", json=payload, headers=headers)
-                return resp.raise_for_status().json()
+                return tool_response_json(resp)
         except httpx.ConnectError:
             pass
     engine = EpisodicEngine(companion_config(home))
@@ -251,9 +267,13 @@ async def dispatch_app_api(
         if state and state.base_url == url:
             headers["X-MemCard-Token"] = state.token
         try:
-            timeout = 5.0 if method == "GET" else (65.0 if route.endswith("/refold") else 15.0)
+            from episodic_ctx.daemon.lifecycle import fold_request_timeout
+            folding = route.rstrip("/").endswith(("/refold", "/tools/memcard_fold", "/tools/memcard_refold"))
+            timeout = 5.0 if method == "GET" else (65.0 if folding else 15.0)
+            if method == "POST" and folding:
+                args["timeout"] = fold_request_timeout(home)
             async with httpx.AsyncClient(base_url=url, trust_env=False, timeout=timeout) as client:
-                return (await client.request(method,path,headers=headers,**args)).raise_for_status().json()
+                return tool_response_json(await client.request(method,path,headers=headers,**args))
         except httpx.ConnectError:
             pass
         except httpx.TimeoutException:
@@ -271,7 +291,7 @@ async def dispatch_app_api(
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
                                      trust_env=False) as client:
             response = await client.request(method, path, headers={"X-MemCard-Task-Track": resolve_task_track()}, **args)
-            return response.raise_for_status().json()
+            return tool_response_json(response)
 
     engine = EpisodicEngine(companion_config(home))
     try:
@@ -279,7 +299,8 @@ async def dispatch_app_api(
         app = create_app(engine=engine,scope_manager=manager)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://127.0.0.1",
                                      trust_env=False) as client:
-            return (await client.request(method,path,headers={"X-MemCard-Task-Track": resolve_task_track()},**args)).raise_for_status().json()
+            response = await client.request(method,path,headers={"X-MemCard-Task-Track": resolve_task_track()},**args)
+            return tool_response_json(response)
     finally:
         await engine.aclose()
 

@@ -504,7 +504,7 @@ async def test_audit_mixed_host_usage_and_empty_start(env):
     session("claude_code")
     url = f"/api/v1/projects/{s.project_id}/overview"
     ctx = (await c.get(url)).json()["branch_context"]
-    assert (ctx["current_context_tokens"], ctx["total_main_tokens"]) == (29, 800)
+    assert (ctx["current_context_tokens"], ctx["total_main_tokens"]) == (41, 800)
     repo.update_session_host_tokens(ag, context_tokens=18, delta_tokens=18, reset_context=True)
     assert (await c.get(url)).json()["branch_context"]["current_context_tokens"] == 18
     repo.update_session_host_tokens(ag, reset_context=True)

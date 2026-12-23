@@ -191,6 +191,14 @@ def daemon_lease(home):
             yield True
 
 
+def fold_request_timeout(home):
+    """Allow a lightweight pass, primary escalation and CLI cleanup before a read timeout."""
+    import httpx
+    backend = companion_config(home).backend
+    return httpx.Timeout(65.0, read=max(65.0, backend.timeout_lightweight_seconds
+                                        + backend.timeout_primary_seconds + 15.0))
+
+
 def companion_config(home=None):
     from episodic_ctx.config import build_memcard_default_config
     home = home or get_memcard_home()
