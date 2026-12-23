@@ -210,6 +210,16 @@ pytest -q
 
 ---
 
+## 持续维护与反馈交流
+
+MemCard 正在持续迭代更新中，会长期跟进 Google Antigravity、OpenAI Codex 与 Claude Code 的新特性与体验打磨。
+
+- **问题反馈 / 功能建议**：欢迎直接提 [GitHub Issue](https://github.com/Rainnnnnnnnny/memcard/issues)（提交 Bug 时推荐先运行 `memcard doctor --bundle -o report.json`，一键附上 100% 脱敏排障包）。
+- **日常问答 / 交流想法**：欢迎在 [GitHub Discussions](https://github.com/Rainnnnnnnnny/memcard/discussions) 提问、讨论用法或提出后续版本建议。
+- **欢迎共建**：随时欢迎提交 PR、复现样例或适配更多 Coding Agent 宿主！
+
+---
+
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。

@@ -211,6 +211,16 @@ Included reproducible offline benchmarks:
 
 ---
 
+## Maintenance, Feedback & Community
+
+MemCard is under active development and will continue to be updated alongside Google Antigravity, OpenAI Codex, and Claude Code.
+
+- **Bug reports & feature requests**: Open a [GitHub Issue](https://github.com/Rainnnnnnnnny/memcard/issues) (tip: run `memcard doctor --bundle -o report.json` to attach a 100% redacted diagnostics bundle).
+- **Questions & ideas**: Join [GitHub Discussions](https://github.com/Rainnnnnnnnny/memcard/discussions) to share workflows, ask questions, or propose roadmap ideas.
+- **Contributions**: Pull requests, test cases, and new harness adapters are always welcome!
+
+---
+
 ## License
 
 Released under the [MIT License](LICENSE).
