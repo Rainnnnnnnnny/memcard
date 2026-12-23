@@ -14,6 +14,7 @@ Open-source polish, cross-platform CI/CD automation, and community onboarding re
 
 ### Changed
 - **Dynamic Antigravity Plugin Version**: `AntigravityAdapter` now writes `plugin.json`'s `version` dynamically from `episodic_ctx.__version__` so installed native plugin metadata stays in sync across releases.
+- **Pin MCP SDK v1 Range**: Constrained `mcp>=1.20.0,<2.0.0` in `pyproject.toml` to prevent breaking imports against `mcp` 2.x while keeping full compatibility with `mcp.server.fastmcp`.
 
 ## [0.3.0] - 2026-12-23
 

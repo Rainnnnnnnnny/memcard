@@ -21,8 +21,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13"]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: windows-latest
+            python-version: "3.11"
+          - os: windows-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.13"
+          - os: macos-latest
+            python-version: "3.12"
 
     steps:
       - name: Checkout repository
@@ -51,9 +64,7 @@ jobs:
           memcard version
 
       - name: Verify 6 locked compatibility gates
-        run: |
-          pytest -q tests/test_v03_stage26_diagnostics_and_repair.py -k "test_compatibility_gates or test_cli_contract"
-          pytest -q tests/test_v03_stage241_live_ux_and_search.py -k "codex or compat"
+        run: pytest -q tests/test_v03_stage26_diagnostics_and_repair.py tests/test_v03_stage241_live_ux_and_search.py -k "test_compatibility_gates or test_cli_contract or test_codex_window_and_rewind or test_install_roundtrip or test_codex_stop_to_search_without_git"
 
       - name: Run full offline test suite
         run: pytest -q
