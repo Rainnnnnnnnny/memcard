@@ -1,8 +1,21 @@
-# MemCard (`v0.3.0`)
+# MemCard (`v0.3.1`)
+
+[![CI](https://github.com/Rainnnnnnnnny/memcard/actions/workflows/ci.yml/badge.svg)](https://github.com/Rainnnnnnnnny/memcard/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/memcard-ctx.svg)](https://pypi.org/project/memcard-ctx/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **White-Box Anti-Amnesia Episodic Memory Engine** for **Google Antigravity**, **OpenAI Codex**, and **Claude Code** — with optional **BYOK / Ollama** transparent proxy support.
 
 [English](README.md) | [简体中文](README.zh-CN.md)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/memcard-demo.gif" alt="MemCard White-Box /ui Panel Demo: Cross-Harness 4-Slot Cards, Universal Ledger Search, Lossless Archive Unfold, and One-Click Diagnostics" width="960" />
+</p>
+
+<p align="center">
+  <em>Interactive walkthrough on a synthetic project (<code>acme-billing-api</code> / <code>feat/idempotent-webhooks</code>): cross-harness 4-slot cards &rarr; universal <code>&lt;mark&gt;</code> search &rarr; 100% lossless raw turn unfold &rarr; one-click diagnostics.</em>
+</p>
 
 ---
 
@@ -24,6 +37,44 @@ Long coding sessions break down for four predictable reasons — long before a m
 - **100% White-Box & Editable**: Plain Markdown + JSON + JSONL + SQLite on your machine, paired with a zero-CDN single-file `/ui` workbench (`ZH / EN` bilingual) that hot-reloads manual edits.
 
 > **Positioning note**: MemCard is an **anti-amnesia & cross-harness continuity engine**, not a lossy summarizer or "token-cutting hack". Token savings via dead-draft removal, tool-output stubbing, and Prompt Cache prefix stability are an **optional bonus** available in BYOK Proxy mode (`episodic-ctx serve`).
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart TB
+    subgraph Hosts["Official Coding Agent Hosts (Same-Host Isolation)"]
+        AG["Google Antigravity · Native Plugin + MCP App + memcard_commit_card"]
+        CX["OpenAI Codex · Locked Hooks + MCP Server + PreCompact Rescue"]
+        CC["Claude Code · Command/HTTP Hooks + MCP Server + PreCompact Rescue"]
+    end
+
+    subgraph Daemon["Local Single-Writer Daemon (127.0.0.1:8787 · Zero Docker)"]
+        HK["Hook & MCP Gateway (MEMCARD_INTERNAL=1 Recursion Guard)"]
+        ENG["Episodic Engine (Adaptive Rhythm + 4-Slot Validator + BM25 Recall)"]
+        UI["White-Box /ui Workbench (Zero-CDN · ZH/EN · Diagnostics Drawer)"]
+    end
+
+    subgraph Ledger["Local White-Box Ledger (~/.memcard/)"]
+        CANON["pinned_canon.md · Project-Wide Invariants"]
+        BRANCH["Branch HEAD & Open Tasks · Scoped by (repo_hash, git_branch)"]
+        CARDS["Immutable 4-Slot Cards · confirmed / constraints / rejected / open_questions"]
+        RAW["100% Lossless Raw Archives · ep_NNN_raw.jsonl -> memcard_unfold"]
+        DB["SQLite WAL Index (index.db)"]
+    end
+
+    AG <-->|"Official Hooks & MCP"| HK
+    CX <-->|"Official Hooks & MCP"| HK
+    CC <-->|"Official Hooks & MCP"| HK
+    HK <--> ENG
+    UI <-->|"Same-Origin CSRF Token"| ENG
+    ENG <--> CANON
+    ENG <--> BRANCH
+    ENG <--> CARDS
+    ENG <--> RAW
+    ENG <--> DB
+```
 
 ---
 
@@ -95,6 +146,14 @@ memcard ui
 
 Run `memcard ui` to open `http://127.0.0.1:8787/ui` (or call `memcard_panel` inside Antigravity to open the same single-file panel in the side pane):
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-overview-en.png" alt="MemCard White-Box Panel Overview" width="960" />
+</p>
+
+| Universal Ledger Search (`<mark>` Highlight) | 100% Lossless Unfold & Zero-Cost Rhythm |
+|---|---|
+| ![Universal Ledger Search](https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-search-en.png) | ![Lossless Raw Turn Archive Unfold](https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-unfold-en.png) |
+
 - **Pinned Canon & Branch HEAD**: Edit project invariants, Branch HEAD summary, and up to 300 Open Tasks with **20-step `Ctrl+Z` workspace undo** and collapsible Completed task restoration.
 - **Frozen 4-Slot Cards Timeline**: Inspect `confirmed / constraints / rejected / open_questions` tagged by host (`Antigravity` / `Codex` / `Claude Code`), expand/collapse 100% lossless raw turn archives, hot-reload manual edits (`user_verified: true`), and promote any rule to Pinned Canon in one click.
 - **Universal Ledger Search**: Search across Pinned Canon, HEAD, open/completed tasks, all 6 card fields, and unfolded active turns with pure-DOM `<mark>` highlighting and jump-to-field focus.
@@ -130,6 +189,10 @@ memcard doctor --report-json  # Full structured diagnostic report
 ```
 
 In `/ui`, click **Diagnostics / 自检排障** in the top bar to inspect live status, run HTTP-safe repairs, see exact terminal commands for CLI-only actions (such as `memcard daemon restart`), or copy the redacted bundle.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-diagnostics-en.png" alt="MemCard One-Click Diagnostics Drawer" width="960" />
+</p>
 
 **Safety boundaries**: Auto-fix **never** installs hosts you haven't installed, **never** mutates `CODEX_HOOK_COMMANDS`, **never** touches cards/archives/canon/tasks, and **never** kills the live Daemon mid-HTTP-response.
 
@@ -215,9 +278,10 @@ Included reproducible offline benchmarks:
 
 MemCard is under active development and will continue to be updated alongside Google Antigravity, OpenAI Codex, and Claude Code.
 
-- **Bug reports & feature requests**: Open a [GitHub Issue](https://github.com/Rainnnnnnnnny/memcard/issues) (tip: run `memcard doctor --bundle -o report.json` to attach a 100% redacted diagnostics bundle).
+- **Bug reports & feature requests**: Open a [GitHub Issue](https://github.com/Rainnnnnnnnny/memcard/issues) using our structured templates (tip: run `memcard doctor --bundle -o report.json` to attach a 100% redacted diagnostics bundle).
 - **Questions & ideas**: Join [GitHub Discussions](https://github.com/Rainnnnnnnnny/memcard/discussions) to share workflows, ask questions, or propose roadmap ideas.
-- **Contributions**: Pull requests, test cases, and new harness adapters are always welcome!
+- **Contributions**: Read [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, the 6 locked compatibility gates, and PR guidelines.
+- **Security**: Please report vulnerabilities privately via GitHub Security Advisories — see [SECURITY.md](SECURITY.md).
 
 ---
 

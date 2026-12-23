@@ -25,6 +25,7 @@ from episodic_ctx.llm.backends.base import resolve_cli_binary
 from pathlib import Path
 from typing import Any
 
+from episodic_ctx import __version__
 from episodic_ctx.harnesses.base import HarnessAdapter, IncrementalParseResult, InstallResult
 from episodic_ctx.models import HarnessKind
 
@@ -251,7 +252,7 @@ description: 核对项目记忆、原生冻结卡片、管理待办并在开发�
         rules_md += "\n" + {"en": en + ".", "zh": zh + "。", "bilingual": en + " / " + zh + "。"}[lang] + "\n"
         files = {
             self.plugin_json_path: encode(dict(name=ANTIGRAVITY_PLUGIN_NAME, displayName="MemCard",
-                version="0.3.0", description=desc, suggestedPrompts=prompts)),
+                version=__version__, description=desc, suggestedPrompts=prompts)),
             self.hooks_path: encode({"memcard":hooks}),
             self.mcp_config_path: encode({"mcpServers":{"memcard":server}}),
             self.rules_path: rules_md,

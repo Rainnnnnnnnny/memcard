@@ -1,8 +1,21 @@
-# MemCard (`v0.3.0`)
+# MemCard (`v0.3.1`)
+
+[![CI](https://github.com/Rainnnnnnnnny/memcard/actions/workflows/ci.yml/badge.svg)](https://github.com/Rainnnnnnnnny/memcard/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/memcard-ctx.svg)](https://pypi.org/project/memcard-ctx/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 面向 **Google Antigravity**、**OpenAI Codex** 与 **Claude Code** 的**白盒抗失忆情景记忆引擎**（同时向下兼容 **BYOK / Ollama** 本地透明代理模式）。
 
 [English](README.md) | [简体中文](README.zh-CN.md)
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/memcard-demo.gif" alt="MemCard 白盒 /ui 面板交互演示：跨宿主 4 槽卡片、全账本高亮检索、无损原文回溯与一键自检排障" width="960" />
+</p>
+
+<p align="center">
+  <em>基于全隔离合成项目（<code>acme-billing-api</code> / <code>feat/idempotent-webhooks</code>）录制：跨三端 4 槽卡片 &rarr; 全账本 <code>&lt;mark&gt;</code> 即时检索 &rarr; 100% 无损原文展开 &rarr; 一键自检排障抽屉（界面支持右上角一键切换中英文）。</em>
+</p>
 
 ---
 
@@ -24,6 +37,44 @@
 - **完全白盒可编辑**：本机纯 Markdown + JSON + JSONL + SQLite 存储，配套零外链单文件 `/ui` 白盒面板（支持 `中 / EN` 一键切换），手工编辑本地卡片或红线立即热加载。
 
 > **定位说明**：MemCard 的核心定位是**白盒抗失忆情景记忆引擎**（保真度与跨宿主连续性优先），而非“滚动摘要”或“单纯省 Token 工具”。物理删除废稿、工具大输出存根与 Prompt Cache 前缀稳定带来的**省 Token 收益**，仅作为可选 **BYOK Proxy 模式**（`episodic-ctx serve`）的附带能力提供。
+
+---
+
+## 整体架构一览
+
+```mermaid
+flowchart TB
+    subgraph Hosts["三大官方编码宿主（严格同宿主隔离）"]
+        AG["Google Antigravity · 原生插件 + MCP App + memcard_commit_card"]
+        CX["OpenAI Codex · 固定不可变 Hooks + MCP + PreCompact 抢救"]
+        CC["Claude Code · Command/HTTP Hooks + MCP + PreCompact 抢救"]
+    end
+
+    subgraph Daemon["本机单写者守护进程（127.0.0.1:8787 · 零 Docker）"]
+        HK["Hook 与 MCP 网关（MEMCARD_INTERNAL=1 递归熔断）"]
+        ENG["情景记忆引擎（自适应节奏 + 4 槽校验 + BM25 召回）"]
+        UI["白盒 /ui 工作台（零外链 CDN · 中英切换 · 诊断抽屉）"]
+    end
+
+    subgraph Ledger["本机白盒账本（~/.memcard/）"]
+        CANON["pinned_canon.md · 项目永久红线"]
+        BRANCH["Branch HEAD 与待办 · 按 (repo_hash, git_branch) 隔离"]
+        CARDS["不可变 4 槽卡片 · confirmed / constraints / rejected / open_questions"]
+        RAW["100% 无损原文归档 · ep_NNN_raw.jsonl -> memcard_unfold"]
+        DB["SQLite WAL 索引（index.db）"]
+    end
+
+    AG <-->|"官方 Hooks 与 MCP"| HK
+    CX <-->|"官方 Hooks 与 MCP"| HK
+    CC <-->|"官方 Hooks 与 MCP"| HK
+    HK <--> ENG
+    UI <-->|"同源 CSRF 令牌"| ENG
+    ENG <--> CANON
+    ENG <--> BRANCH
+    ENG <--> CARDS
+    ENG <--> RAW
+    ENG <--> DB
+```
 
 ---
 
@@ -95,6 +146,14 @@ memcard ui
 
 执行 `memcard ui` 打开 `http://127.0.0.1:8787/ui`（在 Antigravity 内调用 `memcard_panel` 可在右侧边栏打开同一套单文件界面）：
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-overview-en.png" alt="MemCard 白盒记忆面板总览" width="960" />
+</p>
+
+| 全账本即时检索（纯 DOM `<mark>` 高亮） | 100% 无损原文展开与零费用节奏白盒 |
+|---|---|
+| ![全账本即时检索](https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-search-en.png) | ![无损原文展开与节奏白盒](https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-unfold-en.png) |
+
 - **红线、Branch HEAD 与待办工作台**：随时编辑项目红线、分支进度摘要与最多 300 条待办；支持 **20 步 `Ctrl+Z` 工作区级撤销**与可折叠「已完成」待办一键恢复。
 - **4 槽冻结卡时间轴**：按宿主（`Antigravity` / `Codex` / `Claude Code`）清晰标注，支持展开/收起 100% 无损原文归档、在线修改热加载（自动标 `user_verified: true`）以及一键将卡片约束升格锁入红线。
 - **全账本秒搜（Universal Ledger Search）**：实时检索红线、HEAD、未完成/已完成待办、卡片 6 字段与未折叠活跃对话，纯 DOM `<mark>` 高亮并一键滚动定位。
@@ -129,6 +188,10 @@ memcard doctor --report-json  # 完整结构化诊断报告
 ```
 
 在 `/ui` 面板顶栏点击 **「自检排障 / Diagnostics」** 同样可按需刷新体检、执行 HTTP 安全修复、查看需终端执行的命令（如 `memcard daemon restart`）或一键复制脱敏排障包。
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Rainnnnnnnnny/memcard/main/docs/assets/ui-diagnostics-en.png" alt="MemCard 一键自检排障抽屉" width="960" />
+</p>
 
 **自动修复安全边界**：**绝不**替用户新装未安装过的宿主，**绝不**改动 `CODEX_HOOK_COMMANDS`，**绝不**修改任何记忆卡/原文归档/红线/待办数据，也**绝不**在 HTTP 响应中途杀死自身 Daemon。
 
@@ -214,9 +277,10 @@ pytest -q
 
 MemCard 正在持续迭代更新中，会长期跟进 Google Antigravity、OpenAI Codex 与 Claude Code 的新特性与体验打磨。
 
-- **问题反馈 / 功能建议**：欢迎直接提 [GitHub Issue](https://github.com/Rainnnnnnnnny/memcard/issues)（提交 Bug 时推荐先运行 `memcard doctor --bundle -o report.json`，一键附上 100% 脱敏排障包）。
+- **问题反馈 / 功能建议**：欢迎通过结构化模板直接提 [GitHub Issue](https://github.com/Rainnnnnnnnny/memcard/issues)（提交 Bug 时推荐先运行 `memcard doctor --bundle -o report.json`，一键附上 100% 脱敏排障包）。
 - **日常问答 / 交流想法**：欢迎在 [GitHub Discussions](https://github.com/Rainnnnnnnnny/memcard/discussions) 提问、讨论用法或提出后续版本建议。
-- **欢迎共建**：随时欢迎提交 PR、复现样例或适配更多 Coding Agent 宿主！
+- **参与共建**：欢迎阅读 [CONTRIBUTING.md](CONTRIBUTING.md) 了解开发环境配置、6 项锁定兼容性门禁与 PR 检查清单。
+- **安全漏洞披露**：请勿公开披露未修复漏洞，通过 GitHub Security Advisories 私密上报，详见 [SECURITY.md](SECURITY.md)。
 
 ---
 

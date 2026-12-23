@@ -1,0 +1,82 @@
+name: Bug Report
+description: Report a bug, hook/MCP issue, or unexpected behavior in MemCard
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue!
+        Please run `memcard doctor --bundle -o memcard-diagnostics.json` (or click **Diagnostics → Copy Redacted Bundle** in `/ui`) to generate a **100% redacted diagnostics bundle** — it automatically strips usernames, local paths, tokens, API keys, and all dialogue/card content.
+
+  - type: dropdown
+    id: host
+    attributes:
+      label: Primary Coding Host / Mode
+      description: Which host or mode were you using when this happened?
+      options:
+        - Google Antigravity
+        - OpenAI Codex
+        - Claude Code
+        - Cross-Host Handoff (multiple hosts)
+        - BYOK / Ollama Transparent Proxy
+        - CLI / White-Box /ui Panel Only
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows 11 / 10
+        - macOS (Apple Silicon / Intel)
+        - Linux
+        - WSL2
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: MemCard & Python Version
+      description: Output of `memcard version` and `python --version`
+      placeholder: "e.g., memcard 0.3.1, Python 3.12.7"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+      placeholder: Describe the unexpected behavior and expected outcome...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps to reproduce the issue (please use synthetic examples — never paste private code or tokens).
+      placeholder: |
+        1. Run `memcard install --target ...`
+        2. Run `...`
+        3. Observe error...
+    validations:
+      required: true
+
+  - type: textarea
+    id: bundle
+    attributes:
+      label: Redacted Diagnostics Bundle (Recommended)
+      description: Paste the output of `memcard doctor --bundle -o report.json` (or attach the JSON file). Never paste raw `.env`, `local.token`, or private transcripts.
+      render: json
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Checklist
+      options:
+        - label: I confirmed this report contains no API keys, OAuth tokens, private paths, or personal transcripts.
+          required: true

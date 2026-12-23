@@ -1,0 +1,50 @@
+name: Feature Request
+description: Propose a new feature, host adapter, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have a general question or workflow idea? You are also welcome to start a thread in [GitHub Discussions](https://github.com/Rainnnnnnnnny/memcard/discussions).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Motivation
+      description: What workflow friction or amnesia failure mode does this solve?
+      placeholder: Explain the real coding workflow problem...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the CLI, MCP tool, `/ui` workflow, or harness integration you envision.
+      placeholder: Describe your proposed design...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Target Area
+      options:
+        - Google Antigravity integration
+        - OpenAI Codex integration
+        - Claude Code integration
+        - New coding agent host adapter
+        - White-Box /ui Panel
+        - Diagnostics / Bootstrap / Audit CLI
+        - BYOK / Ollama Proxy
+        - Documentation / Benchmarks
+    validations:
+      required: true
+
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Compatibility & Compliance Considerations (Optional)
+      description: Does this respect MemCard's zero-credential, same-host isolation, and 6 locked compatibility gates?
+      placeholder: Any notes on backward compatibility or offline behavior...

@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }} / Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Set up Node.js (for panel.html DOM tests)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Verify toolchain
+        run: |
+          git --version
+          node --version
+          memcard version
+
+      - name: Verify 6 locked compatibility gates
+        run: |
+          pytest -q tests/test_v03_stage26_diagnostics_and_repair.py -k "test_compatibility_gates or test_cli_contract"
+          pytest -q tests/test_v03_stage241_live_ux_and_search.py -k "codex or compat"
+
+      - name: Run full offline test suite
+        run: pytest -q
+
+  package-and-hygiene:
+    name: Build, Cold-Start Smoke & Privacy Hygiene
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install build and verification tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+
+      - name: Run repository allowlist and privacy hygiene audit
+        run: python scripts/sync_release.py --audit-dir .
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Validate distributions with twine
+        run: twine check dist/*
+
+      - name: Verify wheel contents and version sync
+        run: |
+          python - <<'PY'
+          import pathlib, tomllib, zipfile
+
+          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          pkg_version = pyproject["project"]["version"]
+          wheels = list(pathlib.Path("dist").glob("*.whl"))
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = set(zf.namelist())
+          assert "episodic_ctx/ui/panel.html" in names, "panel.html missing from wheel"
+          assert not any(n.startswith("tests/") for n in names), "tests/ should not be inside wheel"
+          print(f"Verified wheel {wheels[0].name} (version={pkg_version}, files={len(names)})")
+          PY
+
+      - name: 30-second clean-venv cold-start smoke test
+        run: |
+          python -m venv /tmp/memcard-smoke-venv
+          /tmp/memcard-smoke-venv/bin/pip install --upgrade pip
+          /tmp/memcard-smoke-venv/bin/pip install dist/*.whl
+          export HOME=/tmp/memcard-smoke-home
+          export MEMCARD_HOME=/tmp/memcard-smoke-data
+          mkdir -p "$HOME" "$MEMCARD_HOME"
+          /tmp/memcard-smoke-venv/bin/memcard version
+          /tmp/memcard-smoke-venv/bin/memcard audit --help > /dev/null
+          /tmp/memcard-smoke-venv/bin/memcard mcp --help > /dev/null
+          /tmp/memcard-smoke-venv/bin/python - <<'PY'
+          import json, subprocess
+
+          out = subprocess.check_output(
+              ["/tmp/memcard-smoke-venv/bin/memcard", "doctor", "--json"],
+              text=True,
+          )
+          data = json.loads(out)
+          expected = {"daemon", "clis", "hooks", "recursion_breaker", "backend", "ledger"}
+          actual = set(data["checks"].keys())
+          assert actual == expected, f"doctor --json keys mismatch: {actual} != {expected}"
+          print("Cold-start doctor --json 6-key contract verified:", sorted(actual))
+          PY

@@ -1,0 +1,163 @@
+name: Release (PyPI Trusted Publishing + GitHub Release)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    name: Verify, Test & Build Distributions
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies and build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" build twine
+
+      - name: Verify version consistency across tag, pyproject.toml, and package
+        env:
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF_TYPE: ${{ github.ref_type }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, tomllib
+          from episodic_ctx import __version__
+
+          pyproject = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          toml_version = pyproject["project"]["version"]
+          assert toml_version == __version__, f"Version mismatch: pyproject.toml={toml_version} != __init__.py={__version__}"
+          if os.environ.get("GITHUB_REF_TYPE") == "tag":
+              tag = os.environ["GITHUB_REF_NAME"]
+              expected_tag = f"v{toml_version}"
+              assert tag == expected_tag, f"Git tag {tag!r} does not match package version {expected_tag!r}"
+          print(f"Version consistency verified: {toml_version}")
+          PY
+
+      - name: Run repository allowlist and privacy hygiene audit
+        run: python scripts/sync_release.py --audit-dir .
+
+      - name: Run full offline test suite
+        run: pytest -q
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Check distributions with twine and verify bundled UI
+        run: |
+          twine check dist/*
+          python - <<'PY'
+          import pathlib, zipfile
+
+          wheels = list(pathlib.Path("dist").glob("*.whl"))
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          with zipfile.ZipFile(wheels[0]) as zf:
+              assert "episodic_ctx/ui/panel.html" in zf.namelist(), "panel.html missing from wheel"
+          PY
+
+      - name: Upload built distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: memcard-ctx-dist
+          path: dist/
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publish to PyPI (OIDC Trusted Publishing)
+    needs: verify-and-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/memcard-ctx
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: memcard-ctx-dist
+          path: dist/
+
+      - name: Publish package to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: Create GitHub Release
+    needs: [verify-and-build, publish-pypi]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: memcard-ctx-dist
+          path: dist/
+
+      - name: Extract changelog notes for tag
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, re
+
+          tag = os.environ["TAG"]
+          ver = tag.lstrip("v")
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(
+              rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          m = pattern.search(text)
+          notes_path = pathlib.Path("/tmp/release_notes.md")
+          if m and m.group(1).strip():
+              body = m.group(1).strip()
+              body += f"\n\n---\n\nInstall via PyPI:\n```bash\npip install memcard-ctx=={ver}\n```\n"
+              notes_path.write_text(body, encoding="utf-8")
+              has_notes = "true"
+          else:
+              has_notes = "false"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_notes={has_notes}\n")
+          PY
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          elif [ "$HAS_NOTES" = "true" ]; then
+            gh release create "$TAG" dist/* --verify-tag --title "MemCard $TAG" --notes-file /tmp/release_notes.md
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "MemCard $TAG" --generate-notes
+          fi
