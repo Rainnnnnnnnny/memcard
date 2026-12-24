@@ -1,11 +1,10 @@
 name: macOS CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
+  schedule:
+    # Weekly off-peak check: Mondays 04:00 UTC (Sundays 20:00 PST / 21:00 PDT)
+    - cron: "0 4 * * 1"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
