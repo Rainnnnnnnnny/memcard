@@ -87,6 +87,9 @@ def run_hook_cli(argv: list[str]) -> int:
             cid = data.get("conversationId")
             if not cid or event not in ("stop","session-start","pre-invocation"):
                 return 0
+            root_cid = data.get("rootConversationId")
+            if root_cid and root_cid != cid:
+                return 0
             data = dict(harness=harness, external_session_id=cid, transcript_path=data.get("transcriptPath"),
                         cwd=data.get("cwd") or (data.get("workspacePaths") or [os.getcwd()])[0],
                         invocation_num=data.get("invocationNum",0), initial_num_steps=data.get("initialNumSteps",0))

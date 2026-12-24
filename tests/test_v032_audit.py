@@ -1,5 +1,7 @@
 """Regression cases for v0.3.2 audit fa258d8028."""
+import json
 import re
+from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -140,3 +142,90 @@ async def test_antigravity_gemini_context_window_defaults_to_512k(env):
     assert bc["context_window_tokens"] == 512_000
     assert bc["context_window_source"] == "model_inferred"
     assert bc["context_usage_pct"] == 50.0
+
+
+def test_antigravity_subagent_root_conversation_id_short_circuits_hooks(monkeypatch, capsys):
+    import io
+    from episodic_ctx.hook_entry import run_hook_cli
+
+    network_called = []
+
+    def fail_if_called(*args, **kwargs):
+        network_called.append((args, kwargs))
+        raise AssertionError("Subagent hook must not contact daemon")
+
+    monkeypatch.setattr("urllib.request.build_opener", fail_if_called)
+    for event, expected_out in (
+        ("session-start", "{}"),
+        ("pre-invocation", "{}"),
+        ("stop", '{"decision":"allow"}'),
+    ):
+        payload = json.dumps({
+            "conversationId": "subagent-cid-1",
+            "rootConversationId": "parent-cid-0",
+            "cwd": "D:/MemoryTestProject",
+            "invocationNum": 0,
+        }).encode("utf-8")
+        monkeypatch.setattr("sys.stdin", io.TextIOWrapper(io.BytesIO(payload), encoding="utf-8"))
+        rc = run_hook_cli(["antigravity", event])
+        assert rc == 0
+        assert capsys.readouterr().out.strip() == expected_out
+    assert network_called == []
+
+
+async def test_antigravity_native_fold_renudges_after_meaningful_progress_without_spam(env, monkeypatch):
+    e, m, c, p = env
+    s = m.init_project(p["cwd"])
+    m.add_pinned_rule(s, "keep gates")
+    e.config.orchestration.rhythm_enabled = True
+    e._auto_backend = True
+    e._custom_backend = False
+    monkeypatch.setattr("episodic_ctx.llm.backends.create_backend", Mock(side_effect=ValueError("no agy")))
+    req = dict(cwd=p["cwd"], harness="antigravity", external_session_id="ag-renudge")
+
+    async def pre():
+        return (await c.post("/internal/hook/pre-invocation", json=req)).raise_for_status().json()["inject_text"]
+
+    assert "keep gates" in await pre()
+    sid = e.repo.find_or_create_harness_session(s.project_id, s.git_branch, "antigravity", "ag-renudge").session_id
+    e.rhythm_estimator.lock("engineering", t_hat=4.0, k_hat=4000.0)
+    for i in range(4):
+        e.repo.append_turn(sid, f"turn {i}", "ok", prose_token_estimate=300)
+    first = await pre()
+    assert "[MEMCARD FOLD REQUIRED]" in first and "turn_range=[1, 4]" in first
+    # Immediate retry and small follow-ups (1-3 turns) stay debounced
+    assert await pre() == ""
+    for i in range(4, 7):
+        e.repo.append_turn(sid, f"turn {i}", "ok", prose_token_estimate=300)
+        assert await pre() == ""
+    # Once another full t_hat step (4 new turns since turn 4 -> turn 8) accumulates, re-nudge once
+    e.repo.append_turn(sid, "turn 7", "ok", prose_token_estimate=300)
+    second = await pre()
+    assert "[MEMCARD FOLD REQUIRED]" in second and "turn_range=[1, 8]" in second
+    assert await pre() == ""
+
+
+def test_panel_html_sticky_header_dedup_card_title_and_cross_host_fold_hint():
+    from episodic_ctx.daemon.routes_ui import UI_PANEL_PATH
+
+    html = UI_PANEL_PATH.read_text(encoding="utf-8")
+    for banned in ("innerHTML", "http://", "https://", "prompt(", ".classList", ".setAttribute("):
+        assert banned not in html
+    assert "html { min-height: 100%;" in html and "body { min-height: 100%; }" in html
+    run_panel(r"""
+    snapshot.cards = [{
+      episode_id:'ep_002', session_id:'mc_a44e9be4b066772f', source_harness:'antigravity',
+      created_at:'2026-12-24T16:14:59Z', revision:1, topic:'Gate 0',
+      confirmed:['ok'], constraints:[], rejected:[], open_questions:[], entities:[]
+    }];
+    snapshot.branch_context.active_sessions.push({session_id:'c1', active_turns:3, source_harness:'codex', display_label:'codex-old'});
+    Object.assign(snapshot, {can_auto_fold:false, fold_session_id:null, fold_candidates:['c1']});
+    renderOverview(snapshot);
+    const cardTitleRow = $('cards-list').children[0].children[0].children[0];
+    assert.equal(cardTitleRow.children[0].textContent, 'Antigravity');
+    assert.equal(cardTitleRow.children[1].textContent, 'ep_002 · v1');
+    const nodes = $('branch-context-status').children;
+    assert.ok(nodes.some(n => /Other sessions with background fold/i.test(n.textContent)));
+    assert.ok(nodes.find(n => n.tag === 'select'));
+    assert.ok(nodes.find(n => n.textContent === 'Fold Now'));
+    """)

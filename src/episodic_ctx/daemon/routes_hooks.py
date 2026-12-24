@@ -446,13 +446,23 @@ def create_hook_router(
         if not meta:
             return ""
         cycle = (epoch, meta.episode_count)
-        if engine._antigravity_nudged_cycles.get(sid) == cycle:
-            return ""
         turns = repo.get_active_turns(sid)
         if len(turns) < 2:
             return ""
         prose = sum(t.prose_token_estimate for t in turns)
         rhythm = engine.rhythm_estimator.get_baseline(meta.profile or "engineering")
+        if engine._antigravity_nudged_cycles.get(sid) == cycle:
+            prior = repo.list_audit_events(sid, event_type="native_nudge", limit=1)
+            last = prior[0]["payload"] if prior else {}
+            last_ids = last.get("turn_ids") or []
+            if last.get("cycle") != list(cycle) or not last_ids:
+                return ""
+            new_turns = sum(1 for t in turns if t.turn_id > max(last_ids))
+            last_prose = int(last.get("prose_tokens") or 0)
+            turn_step = max(3, int(round(rhythm.t_hat)))
+            prose_step = max(2000, int(rhythm.k_hat))
+            if new_turns < turn_step and not (last_prose > 0 and (prose - last_prose) >= prose_step):
+                return ""
         row = next(
             (r for r in repo.branch_session_stats(scope.project_id, scope.git_branch) if r["session_id"] == sid),
             None,
@@ -477,7 +487,7 @@ def create_hook_router(
             repo.save_antigravity_hook_state(sid, nudged_epoch=epoch, nudged_episodes=meta.episode_count)
             repo.record_audit_event(sid, "native_nudge", dict(
                 trigger_kind=trigger, cycle=list(cycle), turn_ids=[t.turn_id for t in turns],
-                first_created=turns[0].created_at, last_created=turns[-1].created_at))
+                prose_tokens=prose, first_created=turns[0].created_at, last_created=turns[-1].created_at))
         engine._antigravity_nudged_cycles[sid] = cycle
         samples = "\n".join(anchor_sample(t) for t in turns[-12:])
         from episodic_ctx.harnesses.base import MEMCARD_CONTEXT_END, MEMCARD_CONTEXT_START

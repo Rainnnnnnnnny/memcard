@@ -2,6 +2,18 @@
 
 All notable changes to MemCard (`memcard-ctx`) will be documented in this file.
 
+## [0.3.3] - 2026-12-24
+
+Antigravity subagent isolation, native fold re-nudge cadence, and `/ui` panel usability polish release.
+
+### Fixed
+- **Antigravity Subagent `t = 0ms` Hook Isolation (`hook_entry.py`)**: Inspected Antigravity's native `rootConversationId` field across `SessionStart`, `PreInvocation`, and `Stop`; when `rootConversationId != conversationId`, hooks immediately short-circuit (`{}` / `{"decision":"allow"}`) without contacting the Daemon, preventing built-in subagents (`browser`, `research`, etc.) from polluting active session counts or receiving redundant handoff injections.
+- **Native Antigravity Fold Re-Nudge After Meaningful Progress (`routes_hooks.py`)**: Replaced permanent once-per-cycle silence after an unacted `[MEMCARD FOLD REQUIRED]` nudge with step-based re-nudging—staying debounced on immediate follow-ups while emitting a fresh reminder with updated `turn_range` and verbatim anchor samples once another `max(3, round(t_hat))` turns or `k_hat` prose tokens accumulate without folding.
+- **`/ui` & Embedded MCP App Panel Layout Fixes (`panel.html`)**: Switched `html`/`body` from rigid `height: 100%` to `min-height: 100%` so the `position: sticky` top bar stays pinned while scrolling; removed duplicate lowercase harness labels next to card header badges (`[Antigravity] ep_003 · v1`); added a clarifying caption above the cross-host background-fold dropdown when the active host uses native zero-key commits and kept the selector and `Fold Now` button aligned on one row; applied `autoFitTextarea` to `Pinned Canon`, `Branch HEAD`, and card slots with clearer dark-mode scrollbars to prevent mid-line bottom clipping.
+
+### Changed
+- **Off-Peak Weekly & Manual macOS CI Schedule (`.github/workflows/ci-macos.yml`)**: Switched `macOS CI` from per-push triggering to weekly off-peak scheduled runs (`0 4 * * 1` UTC) plus manual `workflow_dispatch`, avoiding false red commits from GitHub-hosted macOS arm64 runner queue timeouts while keeping Linux/Windows CI green on every push.
+
 ## [0.3.2] - 2026-12-23
 
 Live reliability, error observability, rhythm calibration accuracy, and `/ui` workbench polish release.

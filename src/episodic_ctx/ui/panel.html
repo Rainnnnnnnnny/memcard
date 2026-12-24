@@ -25,13 +25,13 @@
       --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.22), 0 8px 24px rgba(0, 0, 0, 0.16);
     }
     * { box-sizing: border-box; }
-    html { height: 100%; color-scheme: dark; }
-    body { height: 100%; }
-    * { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.32) transparent; }
+    html { min-height: 100%; color-scheme: dark; }
+    body { min-height: 100%; }
+    * { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.48) rgba(15, 23, 42, 0.35); }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.32); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.48); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.68); }
     body {
       margin: 0;
       font-family: var(--font-sans, ui-sans-serif), system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -216,6 +216,7 @@
     textarea {
       width: 100%;
       padding: 9px 11px;
+      scroll-padding-bottom: 10px;
       resize: vertical;
       font-size: 12.5px;
       line-height: 1.55;
@@ -646,6 +647,7 @@
     #build-warning, strong.fold-hint { background:#ffedb8; color:#624100; padding:10px 14px; border-radius:8px; }
     #build-warning { max-width: 1312px; width: calc(100% - 48px); margin: 12px auto; }
     #branch-context-status summary { cursor:pointer; padding:8px 0; font-weight:600; }
+    #branch-context-status > select { max-width: calc(100% - 104px); margin-right: 6px; vertical-align: middle; }
     #branch-context-status pre { max-height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
     .diff-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:12px; width:100%; }
     .diff-grid section { min-width:0; }
@@ -1506,6 +1508,16 @@
       if(timeOnly)return hhmm;
       return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+hhmm+':'+pad(d.getSeconds());
     }
+    function autoFitTextarea(ta,maxHeight=320,minHeight=54){
+      if(ta && typeof requestAnimationFrame==='function'){
+        requestAnimationFrame(()=>{
+          if(ta.scrollHeight){
+            ta.style.height='auto';
+            ta.style.height=Math.min(maxHeight,Math.max(minHeight,ta.scrollHeight+4))+'px';
+          }
+        });
+      }
+    }
     function drawCard(c){
       const box=el($('cards-list'),'article','','ep-card');
       const sid=c.session_id || '';
@@ -1515,7 +1527,7 @@
       const hKey=c.source_harness || 'proxy';
       const hCls=HARNESS_LABELS[hKey] ? 'harness-'+hKey : 'harness-default';
       el(titleRow,'span',HARNESS_LABELS[hKey] || hKey,'harness-pill '+hCls);
-      el(titleRow,'h3',hKey+' · '+c.episode_id+' · v'+(c.revision || 1)+(c.user_verified?' ✓':''));
+      el(titleRow,'h3',c.episode_id+' · v'+(c.revision || 1)+(c.user_verified?' ✓':''));
       const cardMeta=el(head,'div',formatLocalTime(c.created_at)+' · '+sid.slice(0,14),'ep-sub');
       if(c.created_at)cardMeta.title=c.created_at;
 
@@ -1528,16 +1540,6 @@
       topicInput.rows=1;
       topicInput.value=c.topic || '';
 
-      const autoFit=ta=>{
-        if(typeof requestAnimationFrame==='function'){
-          requestAnimationFrame(()=>{
-            if(ta.scrollHeight){
-              ta.style.height='auto';
-              ta.style.height=Math.min(260,Math.max(54,ta.scrollHeight+4))+'px';
-            }
-          });
-        }
-      };
       const grid=el(box,'div','','slot-grid');
       for(const k of ['confirmed','constraints','rejected','open_questions','entities']){
         const items=c[k] || [];
@@ -1548,8 +1550,8 @@
         const estRows=items.reduce((sum,s)=>sum+Math.max(1,Math.ceil(s.length/26)),0);
         input.rows=Math.min(8,Math.max(2,estRows));
         input.value=items.join('\n');
-        input.oninput=()=>autoFit(input);
-        autoFit(input);
+        input.oninput=()=>autoFitTextarea(input,320,54);
+        autoFitTextarea(input,320,54);
       }
 
       trackEditor(path,fields,c.revision || 1);
@@ -1647,6 +1649,7 @@
       const choices=(x.active_sessions || []).filter(row=>d.fold_candidates?.includes(row.session_id));
       if(!choices.some(row=>row.session_id===foldSelection))foldSelection='';
       if(!d.fold_session_id && choices.length){
+        if(d.can_auto_fold===false)el(status,'div',lang==='zh'?'其他支持后台封卡的宿主会话：':'Other sessions with background fold:','muted');
         const select=el(status,'select');
         select.append(new Option(lang==='zh'?'请选择要封卡的会话':'Select a session to fold',''));
         for(const row of choices){
@@ -1808,13 +1811,16 @@
       const hops=d.cards.map(c=>c.source_harness).filter((v,i,a)=>v!==a[i-1]);
       trail.title=hops.join(' → ');
       trail.textContent=hops.length>4 ? '… → '+hops.slice(-4).join(' → ') : trail.title || t('noHandoff');
-      const canonEditor=$('pinned-canon-editor');
+      const canonEditor=$('pinned-canon-editor'), headEditor=$('head-state-editor');
       canonEditor.value=d.pinned_canon;
       canonEditor.rows=Math.min(12,Math.max(5,(d.pinned_canon || '').split('\n').length+2));
-      $('head-state-editor').value=d.head_text;
-      canonEditor.oninput=$('head-state-editor').oninput=null;
+      headEditor.value=d.head_text;
+      canonEditor.oninput=()=>autoFitTextarea(canonEditor,280,108);
+      headEditor.oninput=()=>autoFitTextarea(headEditor,240,84);
       trackEditor(base+'/pinned',{text:canonEditor},d.pinned_sha256);
-      trackEditor(br+'/snapshot',{head_text:$('head-state-editor')},d.head_sha256);
+      trackEditor(br+'/snapshot',{head_text:headEditor},d.head_sha256);
+      autoFitTextarea(canonEditor,280,108);
+      autoFitTextarea(headEditor,240,84);
       for(const id of ['open-tasks-list','pin-proposals-banner','rhythm-status','cards-list','recall-results'])$(id).replaceChildren();
       for(const p of d.proposals){
         const row=el($('pin-proposals-banner'),'div','','proposal-item');
