@@ -9,6 +9,7 @@ import shutil
 import sys
 import subprocess
 import tempfile
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -19,6 +20,37 @@ from episodic_ctx.models import extract_text_content
 
 MEMCARD_INTERNAL_ENV = "MEMCARD_INTERNAL"
 BackendTier = Literal["lightweight", "primary"]
+
+_CLI_FLAG_CACHE_LOCK = threading.Lock()
+_CLI_FLAG_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+def cli_cache_key(backend_name: str, binary: str) -> tuple[str, str]:
+    """Process-level key `(backend_name, resolved_binary_path)` isolating distinct binaries/stubs."""
+    resolved = resolve_cli_binary(binary) or binary
+    argv = resolve_cli_argv(resolved, [])
+    normalized = "|".join(os.path.normcase(str(part)) for part in argv)
+    return (backend_name, normalized)
+
+
+def get_cli_flag_cache(backend_name: str, binary: str) -> dict[str, Any]:
+    """Return mutable process-level flag/model capability cache shared across driver instances."""
+    key = cli_cache_key(backend_name, binary)
+    with _CLI_FLAG_CACHE_LOCK:
+        entry = _CLI_FLAG_CACHE.get(key)
+        if entry is None:
+            entry = {
+                "unsupported_flags": set(),
+                "unsupported_models": set(),
+            }
+            _CLI_FLAG_CACHE[key] = entry
+        return entry
+
+
+def clear_cli_flag_cache() -> None:
+    """Clear process-level CLI flag/model cache (primarily for isolated tests)."""
+    with _CLI_FLAG_CACHE_LOCK:
+        _CLI_FLAG_CACHE.clear()
 
 
 class BackendError(UpstreamLLMError):
@@ -172,6 +204,8 @@ class LLMBackend(ABC):
         temperature: float = 0.0,
         max_tokens: int | None = None,
         timeout_seconds: float | None = None,
+        effort_override: str | None = None,
+        model_override: str | None = None,
     ) -> BackendJSONResult:
         """Execute a structured JSON completion for the requested tier."""
 
@@ -195,7 +229,7 @@ def completion_result(data, usage, model, name, messages, started):
         (time.perf_counter() - started) * 1000, inp is None or out is None)
 
 
-async def run_cli(driver, binary, args, messages, tier, timeout):
+async def run_cli(driver, binary, args, messages, tier, timeout, *, env_overrides=None):
     timeout = timeout or getattr(driver.config, f"timeout_{tier}_seconds")
     argv = resolve_cli_argv(binary, args)
     job = None
@@ -209,8 +243,9 @@ async def run_cli(driver, binary, args, messages, tier, timeout):
             options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
         clean_env = {k: v for k, v in os.environ.items() if not k.startswith("ANTIGRAVITY_")}
-        overrides = (driver.env_overrides_for(tier) if hasattr(driver, "env_overrides_for")
-                     else driver.INTERNAL_ENV_OVERRIDES)
+        overrides = (env_overrides if env_overrides is not None
+                     else (driver.env_overrides_for(tier) if hasattr(driver, "env_overrides_for")
+                           else driver.INTERNAL_ENV_OVERRIDES))
         proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE, cwd=driver.neutral_cwd(),

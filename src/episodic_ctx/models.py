@@ -72,6 +72,8 @@ class Turn(BaseModel):
     io_token_estimate: int = Field(default=0, ge=0)
     raw_messages: list[dict[str, Any]] | None = None
     has_tool_calls: bool = False
+    source_kind: str = "normal"
+    continued_from_episode: str | None = None
 
     def model_post_init(self, __context: Any) -> None:
         combined = f"{self.user_content}\n{self.assistant_content}"
@@ -161,6 +163,14 @@ class EpisodeCard(BaseModel):
     git_branch: str | None = None
     created_at: str = Field(default_factory=utc_now_iso)
 
+    updated_at: str = ""
+
+    def priced(self):
+        import json
+        fields = {"topic","confirmed","constraints","open_questions","rejected","entities"}
+        cost = estimate_tokens(json.dumps(self.model_dump(include=fields), ensure_ascii=False))
+        return self.model_copy(update={"token_estimate":cost})
+
     @field_validator("turn_range")
     @classmethod
     def _validate_turn_range(cls, value: tuple[int, int]) -> tuple[int, int]:
@@ -183,6 +193,7 @@ class GateDecision(BaseModel):
     reason: str
     draft_invalidated: bool = False
     invalidation_target: str = ""
+    milestone_prefix: bool = False
 
 
 class SessionMeta(BaseModel):
@@ -206,6 +217,7 @@ class SessionMeta(BaseModel):
     external_session_id: str | None = None
     transcript_path: str | None = None
     transcript_offset: int = Field(default=0, ge=0)
+    is_internal_worker: bool = False
     created_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
 

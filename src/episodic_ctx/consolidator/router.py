@@ -8,13 +8,25 @@ Hard Invariant 5:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
 from episodic_ctx.config import ModelEndpointConfig, ModelsConfig, OrchestrationConfig
 from episodic_ctx.models import GateDecision, Turn
 
+def user_statements(text):
+    text = re.sub(r"<!--\s*MEMCARD_CONTEXT_START\s*-->.*?(?:<!--\s*MEMCARD_CONTEXT_END\s*-->|\Z)|\x60\x60\x60.*?(?:\x60\x60\x60|\Z)", "", text or "", flags=re.S)
+    text = re.sub(r"(?<!\w)'[^'\n]+'(?!\w)|‘[^’]*’|『[^』]*』", "", text)
+    text = re.sub(r'(?m)^\s*>.*$|“[^”]*”|「[^」]*」|"[^"\n]*"|\x60[^\x60]*\x60', "", text)
+    for line in re.findall(r"[^。！？!?\n]+[。！？!?]?", text):
+        if not re.search(r"[?？]|吗[。！!]?$|没(?:有)?说|并非|不是说|是否|引用|举例|例如",line):
+            yield line.strip()
+
+
 _REVISION_KEYWORDS = (
+    "是错的","说错了","搞错了","记错了","有误","不成立","记反了","is wrong",
+    "that's wrong","incorrect","改为","恢复","do not use","禁止使用","别用",
     "作废", "重写", "废弃", "重来", "scrap", "rewrite",
     "否决",
     "推翻",
@@ -50,21 +62,31 @@ class ConsolidationRouter:
         self.orchestration = orchestration
 
     @staticmethod
-    def count_revision_turns(turns: list[Turn]) -> int:
-        count = 0
-        for turn in turns:
-            lowered = turn.user_content.lower()
-            if any(kw in lowered for kw in _REVISION_KEYWORDS):
-                count += 1
-        return count
+    def has_revision_cue(text: str) -> bool:
+        return any(kw in line.lower() for line in user_statements(text) for kw in _REVISION_KEYWORDS)
 
-    def route(self, turns: list[Turn], decision: GateDecision) -> RoutingDecision:
+    @staticmethod
+    def count_revision_turns(turns: list[Turn]) -> int:
+        return sum(1 for turn in turns if ConsolidationRouter.has_revision_cue(turn.user_content))
+
+    def route(
+        self,
+        turns: list[Turn],
+        decision: GateDecision,
+        *,
+        force_primary: bool = False,
+    ) -> RoutingDecision:
         turn_count = len(turns)
         total_chars = sum(t.char_count for t in turns)
         revision_turns = self.count_revision_turns(turns)
 
         reasons: list[str] = []
-        if self.orchestration.gatekeeper_mode == "semantic_llm":
+        if force_primary:
+            reasons.append("enhanced_mode: primary consolidation")
+        elif (
+            self.orchestration.gatekeeper_mode == "semantic_llm"
+            and self.orchestration.budget_tier == "proxy"
+        ):
             reasons.append("semantic_llm: primary consolidation")
         if decision.draft_invalidated:
             reasons.append("detox early fold: draft_invalidated=True")

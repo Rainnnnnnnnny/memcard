@@ -21,7 +21,9 @@ class Fake:
     async def complete_json(self,messages,*,tier,**kwargs):
         if self.offline:
             raise OSError("offline")
-        if tier=="lightweight":
+        props = (kwargs.get("json_schema") or {}).get("properties") or {}
+        is_gate = "should_fold" in props or (not props and tier=="lightweight")
+        if is_gate:
             data={"is_close":True}
         else:
             await asyncio.sleep(self.delay)
@@ -155,7 +157,8 @@ async def test_stage11_stop_precompact_share_ingestion_and_pro_task(env, monkeyp
     original = engine.backend.complete_json
 
     async def delayed(messages, *, tier, **kwargs):
-        if tier == "primary":
+        props = (kwargs.get("json_schema") or {}).get("properties") or {}
+        if "episode" in props or "topic" in props:
             calls.append(tier)
             started.set()
             await release.wait()
@@ -172,7 +175,7 @@ async def test_stage11_stop_precompact_share_ingestion_and_pro_task(env, monkeyp
         task = engine._rescue_tasks[sid]
         result = (await client.post(compact, json=payload)).json()
         assert result["continuing_in_background"] and result["backup_saved"]
-        assert engine._rescue_tasks[sid] is task and calls == ["primary"]
+        assert engine._rescue_tasks[sid] is task and calls == ["lightweight"]
         assert engine.repo.get_session(sid).transcript_offset == 10
         assert len(engine.repo.get_all_turns(sid)) == 3
     finally:
@@ -188,7 +191,7 @@ async def test_stage11_stop_precompact_share_ingestion_and_pro_task(env, monkeyp
 
     monkeypatch.setattr(routes_hooks, "fold_branch", lost_cas)
     response = await client.post(compact, json=dict(payload, external_session_id="cas"))
-    assert response.json()["rescued"] and calls == ["primary"]
+    assert response.json()["rescued"] and calls == ["lightweight"]
 
 
 async def test_stage11_panel_guards_search_get_body_and_constraint_promotion(env):

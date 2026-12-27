@@ -78,3 +78,26 @@ def recall_cold_cards(query: str, cold_cards: list[EpisodeCard], *, dirty_files=
     # Explicit text hits must not be displaced by unrelated Git-only boosts.
     ranked = sorted(scores, key=lambda item: (item[0], item[1]), reverse=True)
     return [card for _, _, card in ranked[:max_results]]
+
+
+def corrected_recall(manager, scope, query, cards, *, limit, files=None, sid=None):
+    from episodic_ctx.storage.corrections import affected, matches, state
+    hits = recall_cold_cards(query,cards,dirty_files=files,explicit_query=True,max_results=max(limit,len(cards)))
+    decisions = state(manager,scope,sid)["active"]
+    def applies(record,card):
+        return record["scope"]=="project" or record["git_branch"]==card.git_branch
+    relevant = [r for r in decisions if any(matches(x,query) or matches(query,x)
+                for x in [*r["invalidated_claims"],r["replacement_claim"]]) or
+                any(applies(r,c) and affected([r]," ".join(c.confirmed)) for c in hits[:limit])]
+    if not relevant:
+        return {"cards":hits[:limit]}
+    def current(card):
+        return any(applies(r,card) and r["status"]=="active" and matches(r["replacement_claim"]," ".join(card.confirmed))
+                   for r in relevant)
+    ranked = [c for c in reversed(cards) if current(c)]
+    ranked.extend(c for c in hits if not current(c))
+    result = []
+    for c in ranked[:limit]:
+        hit = affected([r for r in decisions if applies(r,c)]," ".join(c.confirmed))
+        result.append(dict(c.model_dump(),superseded_by=hit["correction_id"]) if hit else c)
+    return {"cards":result,"active_corrections":relevant}

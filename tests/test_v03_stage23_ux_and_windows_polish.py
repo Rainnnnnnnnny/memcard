@@ -466,7 +466,7 @@ async def test_review_scoped_reads_cannot_explicitly_select_a_sibling_track(env)
 async def test_review_app_never_defaults_to_other_track_or_other_git_branch(env, monkeypatch):
     e,m,_,p = env
     for lane in ("beta", "alpha"):
-        await commit_card_direct(e,m,dict(cwd=p["cwd"], topic=lane, task_track=lane))
+        await commit_card_direct(e,m,dict(cwd=p["cwd"], confirmed=["checkpoint"], topic=lane, task_track=lane))
     server = create_mcp_server(enable_mcp_app=True, memcard_home=str(m.memcard_home))
     for lane in ("missing", "alpha"):
         monkeypatch.setenv("MEMCARD_TASK_TRACK", lane)
@@ -739,7 +739,7 @@ async def test_review_worktree_app_uses_its_exact_branch_and_track(env, tmp_path
     tree=tmp_path/"feature"
     git(p["cwd"],"worktree","add","-b","feature",str(tree))
     for cwd,topic in ((p["cwd"],"main note"),(str(tree),"feature note")):
-        await commit_card_direct(e,m,dict(cwd=cwd,topic=topic,task_track="docs"))
+        await commit_card_direct(e,m,dict(cwd=cwd,confirmed=["checkpoint"], topic=topic,task_track="docs"))
     monkeypatch.setenv("MEMCARD_TASK_TRACK","docs")
     server=create_mcp_server(enable_mcp_app=True, memcard_home=str(m.memcard_home))
     data=(await server.call_tool("memcard_panel",{"cwd":str(tree)})).structuredContent

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import re
+
+from .error_stub import REJECTION_RULE, error_summary
+from .router import ConsolidationRouter
 from episodic_ctx.models import Turn, extract_text_content
 
 PREFLIGHT_SYSTEM_INSTRUCTION = (
@@ -37,9 +42,10 @@ GATEKEEPER_SYSTEM_PROMPT = """你是一个极其克制、保守的对话语义�
 CONSOLIDATOR_SYSTEM_PROMPT = """你是一个高保真、固定 4 槽位的单次回合记忆封包器（Single-Pass Episode Consolidator）。
 你会收到一个刚刚闭合的完整对话回合原文。你必须只做这一次高保真结构化提取，结果将永久冻结并供后续几十轮对话直接参考。
 
-严格遵守以下 10 条抽取铁律：
+严格遵守以下 11 条抽取铁律：
 1. 【固定 Schema 不可增删】除推荐的可选元数据 entities（最多10个核心人名、实体、文件名或模块名的字符串数组）外，卡片只允许如下 5 个 JSON 键：`topic`、`confirmed`、`constraints`、`rejected`、`open_questions`。绝对禁止发明、改名或新增任何其他键。
 2. 【废稿隔离（`rejected` 一等公民）】凡是在讨论过程中被明确否决、推翻、废弃的方案、旧假设或被删掉的设定，必须清晰写入 `rejected` 并注明为何废弃，专防后期模型复活废稿。
+   """ + REJECTION_RULE + """
 3. 【严防毒丸污染】仅暂时搁置、留待后续讨论的待定项，必须放入 `open_questions`，严禁误标为 `rejected`！
 4. 【高保真保留精确信息】保留所有精确数字、阈值、具体技术部件/模块/文件专名、人名/角色属性、架构边界条件与硬规则；禁止抽象磨平成空泛套话（例如保留具体器件或模块名而非泛称“某模块失效”）。
    - 同时保留关键施工/因果先后顺序（如“先修 X 再改 Y”）、同一次尝试中耦合出现的效果与残留副作用、以及否决/逆向决策的理由。
@@ -50,6 +56,7 @@ CONSOLIDATOR_SYSTEM_PROMPT = """你是一个高保真、固定 4 槽位的单次
 8. 隐式推翻：后轮新设定与前轮长示范稿或既有草稿实质冲突时，即使未明确否决也必须把旧稿冲突点写入 rejected。
 9. 高危 constraints、rejected 和关键单场景事实必须附带 [T<轮次>] "<原文锚点>" 锚点（中文 ≤15 字；纯英文/代码标识符 ≤4 词且 ≤26 字符，必须直接摘自对话原文不可翻译）。
 10. 【语言跟随原则】默认严格跟随用户对话的主语言书写 topic、四槽条目、state_snapshot 与 pending_tasks（用户用英文对话则用英文输出，用中文对话则用中文输出；代码标识符与 [T#] 原文引用锚点始终保留原样不翻译）。
+11. 【反提前定稿红线】Agent 单方面提议、用户尚未明确拍板或仍在对比的方案，只能写进 `open_questions`（或省略），严禁写入 `confirmed`。
 
 卡片 JSON 格式：
 {
@@ -66,12 +73,28 @@ def _format_turns_transcript(turns: list[Turn], *, max_tool_output_chars: int = 
     blocks = []
     for t in turns:
         blocks.append(f"--- Turn {t.turn_id} ---\n[User]:\n{t.user_content}")
-        remaining = max_turn_io_chars
+        raw_messages = t.raw_messages or []
+        # Reserve turn I/O budget for failed tool results while preserving chronological causality.
+        error_entries: dict[int, tuple[str, str]] = {}
+        reserved_for_errors = 0
+        for index, message in enumerate(raw_messages):
+            if message.get("role") == "tool":
+                summary = error_summary(message, max_tool_output_chars)
+                if summary:
+                    label = f"[Result {message.get('tool_call_id')}] "
+                    error_entries[index] = (label, summary)
+                    slot = min(max_tool_output_chars, max(0, max_turn_io_chars - reserved_for_errors - len(label) - 2))
+                    if slot > 0:
+                        reserved_for_errors += len(label) + min(len(summary), slot) + 2
+
+        non_error_remaining = max(0, max_turn_io_chars - reserved_for_errors)
+        error_remaining = min(max_turn_io_chars, reserved_for_errors)
         truncated = False
 
-        def add_io(label, text):
-            nonlocal remaining, truncated
-            size = min(max_tool_output_chars, remaining - len(label) - 2)
+        def add_io(label, text, *, is_error=False):
+            nonlocal non_error_remaining, error_remaining, truncated
+            budget = error_remaining if is_error else non_error_remaining
+            size = min(max_tool_output_chars, budget - len(label) - 2)
             if size <= 0:
                 truncated = True
                 return
@@ -79,9 +102,13 @@ def _format_turns_transcript(turns: list[Turn], *, max_tool_output_chars: int = 
                 text = text[:size - 83] + " … " + text[-80:] if size >= 100 else text[:size]
                 truncated = True
             blocks.append(label + text)
-            remaining -= len(blocks[-1]) + 2
+            spent = len(blocks[-1]) + 2
+            if is_error:
+                error_remaining = max(0, error_remaining - spent)
+            else:
+                non_error_remaining = max(0, non_error_remaining - spent)
 
-        for message in t.raw_messages or []:
+        for index, message in enumerate(raw_messages):
             if message.get("tool_calls"):
                 prose = extract_text_content(message.get("content"))
                 if prose:
@@ -89,7 +116,10 @@ def _format_turns_transcript(turns: list[Turn], *, max_tool_output_chars: int = 
             for call in message.get("tool_calls") or []:
                 fn = call["function"]
                 add_io(f"[Tool {fn['name']}] ", str(fn.get("arguments", "")))
-            if message.get("role") == "tool":
+            if index in error_entries:
+                label, summary = error_entries[index]
+                add_io(label, summary, is_error=True)
+            elif message.get("role") == "tool":
                 add_io(f"[Result {message.get('tool_call_id')}] ", extract_text_content(message.get("content")))
             for field in ("content", "following_content"):
                 parts = message.get(field)
@@ -124,6 +154,90 @@ def build_gatekeeper_messages(
     ]
 
 
+_FILE_EDIT_TOOLS = frozenset({
+    "edit_file", "write_file", "replace_file_content", "multi_replace_file_content",
+    "write_to_file", "apply_patch", "str_replace", "str_replace_editor", "patch_file",
+    "delete_file", "edit", "write", "notebookedit",
+})
+_PATH_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])(?:[A-Za-z]:[/\\])?(?:[\w.-]+[/\\])+[\w.-]+\.[A-Za-z0-9]{1,10}\b")
+
+
+def extract_decision_signals(turns: list[Turn], *, max_chars: int = 380) -> str:
+    """Pure-local 0-LLM R30 signal extractor: tool errors, user overturns, and repeated file churn."""
+    error_lines: list[str] = []
+    revision_lines: list[str] = []
+    file_touches: dict[str, list[int]] = {}
+
+    for t in turns:
+        if ConsolidationRouter.has_revision_cue(t.user_content) and len(revision_lines) < 3:
+            preview = " ".join(t.user_content.split())[:70]
+            revision_lines.append(f'- [T{t.turn_id}] user_revision: "{preview}"')
+
+        call_names: dict[str, str] = {}
+        for msg in t.raw_messages or ():
+            if not isinstance(msg, dict):
+                continue
+            for call in msg.get("tool_calls") or ():
+                if not isinstance(call, dict):
+                    continue
+                fn = call.get("function") or {}
+                name = str(fn.get("name") or "")
+                cid = call.get("id")
+                if cid and name:
+                    call_names[str(cid)] = name
+                lname = name.lower()
+                raw_args = fn.get("arguments", "")
+                if any(tok in lname for tok in ("edit", "write", "replace", "patch", "delete")) or lname in _FILE_EDIT_TOOLS:
+                    paths: list[str] = []
+                    if isinstance(raw_args, dict):
+                        for k in ("Path", "path", "TargetFile", "target_file", "file_path", "file"):
+                            val = raw_args.get(k)
+                            if isinstance(val, str) and val.strip():
+                                paths.append(val.strip())
+                    else:
+                        text_args = str(raw_args)
+                        try:
+                            parsed = json.loads(text_args)
+                            if isinstance(parsed, dict):
+                                for k in ("Path", "path", "TargetFile", "target_file", "file_path", "file"):
+                                    val = parsed.get(k)
+                                    if isinstance(val, str) and val.strip():
+                                        paths.append(val.strip())
+                        except (ValueError, TypeError):
+                            pass
+                        if not paths:
+                            paths.extend(_PATH_TOKEN_RE.findall(text_args[:1500]))
+                    for p in dict.fromkeys(paths):
+                        norm = p.replace("\\", "/")
+                        short = "/".join(norm.split("/")[-3:])
+                        file_touches.setdefault(short, []).append(t.turn_id)
+            if msg.get("role") == "tool" and len(error_lines) < 3:
+                summary = error_summary(msg, limit=120)
+                if summary:
+                    first_ln = next((ln.strip() for ln in summary.splitlines() if ln.strip()), summary[:90])[:90]
+                    tname = call_names.get(str(msg.get("tool_call_id") or ""), str(msg.get("name") or "tool"))[:32]
+                    error_lines.append(f"- [T{t.turn_id}] tool_err({tname}): {first_ln}")
+
+    churn_lines = [
+        f"- file_churn: {path} (x{len(tids)} across T{min(tids)}-T{max(tids)})"
+        for path, tids in sorted(file_touches.items(), key=lambda item: (-len(item[1]), item[0]))
+        if len(tids) >= 2
+    ][:3]
+
+    entries = [*error_lines, *revision_lines, *churn_lines]
+    if not entries:
+        return ""
+    header = "[Auto-Extracted Decision Signals]"
+    out = [header]
+    total = len(header)
+    for line in entries:
+        if total + len(line) + 1 > max_chars:
+            break
+        out.append(line)
+        total += len(line) + 1
+    return "\n".join(out) if len(out) > 1 else ""
+
+
 def build_consolidator_messages(
     turns: list[Turn],
     *,
@@ -135,6 +249,7 @@ def build_consolidator_messages(
     integrity_feedback: list[str] | None = None,
     profile_instruction: str | None = None,
     card_language: str = "auto",
+    decision_signals: str | None = None,
 ) -> list[dict[str, str]]:
     """Build strict fixed-slot JSON extraction prompt for a full closed episode."""
     transcript = _format_turns_transcript(turns)
@@ -163,9 +278,11 @@ def build_consolidator_messages(
         hint_line += f"后续推翻依据 (invalidation_cue)，仅用于标记 rejected，不归档新轮：{invalidation_cue}\n"
     if integrity_feedback:
         hint_line += f"请从原文重新抽取，修复：{', '.join(integrity_feedback)}\n"
+    signals_block = f"{decision_signals}\n\n" if decision_signals else ""
     user_prompt = (
         f"待封包回合编号：{episode_id}（Turns {start_turn}-{end_turn}，共 {len(turns)} 轮）。\n"
         f"{hint_line}"
+        f"{signals_block}"
         f"以下为本回合 100% 完整原始对话记录：\n\n"
         f"{transcript}\n\n"
         "请严格按照固定 4 槽位 JSON Schema 提取并输出最终记忆卡内容。"

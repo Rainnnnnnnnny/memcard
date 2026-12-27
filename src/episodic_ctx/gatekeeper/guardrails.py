@@ -35,7 +35,8 @@ class SafetyGuardrails:
             and any(len(t.assistant_content) >= cfg.detox_min_draft_chars for t in active_turns[:-1])
         )
 
-    def check_safety_ceiling(self, active_turns: list[Turn], *, context_tokens: int | None = None) -> GateDecision | None:
+    def check_safety_ceiling(self, active_turns: list[Turn], *, context_tokens: int | None = None,
+                             context_window_tokens: int | None = None) -> GateDecision | None:
         """Return a safety_guardrail fold decision if turn or token density hits configured ceilings."""
         turn_count = len(active_turns)
         token_total = self.active_token_total(active_turns)
@@ -45,12 +46,13 @@ class SafetyGuardrails:
             used = context_tokens if context_tokens is not None else sum(
                 t.prose_token_estimate + t.io_token_estimate for t in active_turns
             )
-            if used < self.config.context_window_tokens * self.config.emergency_ratio:
+            window = context_window_tokens or self.config.context_window_tokens
+            if used < window * self.config.emergency_ratio:
                 return None
             return GateDecision(
                 should_fold=True, is_close=False, topic_shift=False, complexity="high",
                 trigger_source="safety_guardrail",
-                reason=f"Context pressure {used}/{self.config.context_window_tokens} estimated tokens",
+                reason=f"Context pressure {used}/{window} tokens",
             )
 
         if turn_count >= self.config.safety_turn_limit:
@@ -81,7 +83,8 @@ class SafetyGuardrails:
 
         return None
 
-    def apply(self, decision: GateDecision, active_turns: list[Turn], *, context_tokens: int | None = None) -> GateDecision:
+    def apply(self, decision: GateDecision, active_turns: list[Turn], *, context_tokens: int | None = None,
+              context_window_tokens: int | None = None) -> GateDecision:
         """Combine a raw Gatekeeper decision with safety ceilings and min-turn anti-fragmentation floor."""
         # Manual commands always bypass automatic guardrails
         if decision.trigger_source == "manual_cmd":
@@ -94,7 +97,8 @@ class SafetyGuardrails:
             return decision.model_copy(update={"should_fold": True, "complexity": "high"})
 
         # 1. Safety ceiling always takes priority to prevent silent drift in marathon episodes
-        ceiling = self.check_safety_ceiling(active_turns, context_tokens=context_tokens)
+        ceiling = self.check_safety_ceiling(active_turns, context_tokens=context_tokens,
+                                            context_window_tokens=context_window_tokens)
         if ceiling is not None:
             # Preserve topic_shift signal if the LLM also detected one so boundary damping triggers
             if decision.topic_shift:

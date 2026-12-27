@@ -8,6 +8,14 @@ from episodic_ctx.models import EpisodeSlots, GateDecision, Turn, extract_text_c
 
 
 _ANCHOR = re.compile(r'\[T(\d+)\](?:\s*["“]([^"”]*)["”])?')
+HARD_INTEGRITY_ISSUES: frozenset[str] = frozenset({
+    "polarity_inversion",
+    "all_empty",
+    "contradiction",
+    "invalid_turn_anchor",
+    "anchor_not_found",
+    "missing_rejected",
+})
 
 
 def _is_anchor_too_long(quote: str) -> bool:
@@ -73,6 +81,13 @@ class IntegrityValidator:
             for match in anchors:
                 source = sources.get(int(match[1]))
                 quote = match[2]
+                if source and quote and item in slots.confirmed and not any(quote in r for r in slots.rejected):
+                    from .router import user_statements
+                    term = re.escape(quote.strip())
+                    negative = rf"{term}\s*(?:明显|完全|根本|已经|确实)?\s*(?:是错的|不对|有误|不成立|已?作废|已?废弃|is wrong|is incorrect)|(?:不要用|不要启用|不要使用|禁止使用|别用|废弃|作废|否决|推翻|do not use)\s*{term}"
+                    if any(re.search(negative,line,re.I) for line in user_statements(source.user_content)):
+                        issues.append("polarity_inversion")
+                        severe = True
                 if source is None:
                     issues.append("invalid_turn_anchor")
                 elif not quote or not quote.strip():

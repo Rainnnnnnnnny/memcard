@@ -66,6 +66,8 @@ class AntigravityBackend(LLMBackend):
         temperature: float = 0.0,
         max_tokens: int | None = None,
         timeout_seconds: float | None = None,
+        effort_override: str | None = None,
+        model_override: str | None = None,
     ) -> BackendJSONResult:
         """Execute structured JSON completion via unmodified official `agy -p` headless CLI."""
         started = time.perf_counter()

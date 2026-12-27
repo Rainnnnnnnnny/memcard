@@ -81,6 +81,7 @@ def test_codex_install_includes_memcard_home_env_vars_and_uninstalls_cleanly(tmp
     hooks = json.loads(adapter.hooks_path.read_text(encoding="utf8"))["hooks"]
     assert {k: v[0]["hooks"][0]["command"] for k, v in hooks.items()} == CODEX_HOOK_COMMANDS == {
         "SessionStart": "memcard hook codex session-start",
+        "UserPromptSubmit": "memcard hook codex user-prompt-submit",
         "PreCompact": "memcard hook codex pre-compact",
         "Stop": "memcard hook codex stop",
     }

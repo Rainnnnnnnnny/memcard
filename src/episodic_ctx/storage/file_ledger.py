@@ -22,7 +22,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
-from episodic_ctx.models import EpisodeCard, EpisodeSlots, Turn
+from episodic_ctx.models import EpisodeCard, EpisodeSlots, Turn, utc_now_iso
 from episodic_ctx.storage.sqlite_repo import SQLiteRepository
 from episodic_ctx.storage.changes import DirectoryStamp
 
@@ -63,6 +63,11 @@ def _atomic_write_text(target: Path, content: str) -> tuple[int, str]:
             handle.write(raw)
             handle.flush()
             os.fsync(handle.fileno())
+        if target.name in ("pending_tasks.json","auto_learning.json"):
+            checked = Path(tmp_name).read_bytes()
+            if checked != raw:
+                raise OSError(f"Temporary ledger validation failed: {target}")
+            json.loads(checked)
         # Windows scanners can briefly hold the destination without delete sharing.
         for attempt in range(5):
             try:
@@ -238,6 +243,10 @@ def merge_fold_tasks(existing, incoming):
 def merge_pending_tasks(existing: list[PendingTask], incoming: list[PendingTask | str | dict],
                         *, max_open: int = DEFAULT_MAX_OPEN_TASKS) -> list[PendingTask]:
     items = list(existing)
+    supplied = [v.id if isinstance(v, PendingTask) else v["id"] for v in incoming
+                if isinstance(v, PendingTask) or (isinstance(v, dict) and "id" in v)]
+    if len(supplied) != len(set(supplied)) or len({t.id for t in items}) != len(items):
+        raise ValueError("Duplicate task id")
     positions = {task_key(t.text): i for i, t in enumerate(items)}
     ids = {t.id for t in items}
     for raw in incoming:
@@ -275,6 +284,8 @@ def _parse_task(item, number: int) -> PendingTask | None:
 
 def capped_tasks(tasks, *, max_open: int = DEFAULT_MAX_OPEN_TASKS):
     items = [task for i, raw in enumerate(tasks, 1) if (task := _parse_task(raw, i)) is not None]
+    if len({t.id for t in items}) != len(items):
+        raise ValueError("Duplicate task id")
     active = sorted((t for t in items if t.status=="open"),key=lambda t:t.priority)
     return active[:max_open] + [t for t in items if t.status=="done"]
 
@@ -342,7 +353,10 @@ def sync_snapshot(directory, save, *, head=None, tasks=None):
                     task = task.model_copy(update={"id": uuid.uuid4().hex[:10]})
                 tasks.append(task)
             tasks.extend(t for t in stored if t.status=="done" and all(x.id!=t.id for x in tasks))
-    tasks = capped_tasks(tasks)
+    tasks = capped_tasks(tasks, max_open=max(DEFAULT_MAX_OPEN_TASKS,len(tasks)))
+    count = sum(t.status=="open" for t in tasks)
+    if count > DEFAULT_MAX_OPEN_TASKS:
+        raise ValueError(f"Open task limit {DEFAULT_MAX_OPEN_TASKS}, received {count}")
     rendered = render_structured_snapshot(old_head if head is None else head,tasks)
     if stored != tasks or not js.exists():
         save(js,json.dumps([t.model_dump() for t in tasks],ensure_ascii=False,indent=2))
@@ -429,7 +443,8 @@ class FileLedger:
                 current = target.read_bytes() if target.exists() else None
                 if current == (old.encode() if old is not None else None):
                     continue
-                if current is None or _sha256_bytes(current) not in (entry["after_sha"], entry.get("previous_sha")):
+                deleted = current is None and entry["after_sha"] is None
+                if not deleted and (current is None or _sha256_bytes(current) not in (entry["after_sha"], entry.get("previous_sha"))):
                     raise CardReloadError(f"Manual edit conflicts with recovery: {key}")
                 if old is None:
                     target.unlink()
@@ -485,8 +500,9 @@ class FileLedger:
         with self.transaction():
             return self._write(path, text, project_key=key)
 
-    def _write(self, path: Path, text: str, *, project_key: str | None = None) -> tuple[int, str]:
+    def _stage_file(self, path: Path, text: str | None, *, project_key: str | None = None):
         if self._undo is not None:
+            after_sha = _sha256_bytes(text.encode()) if text is not None else None
             key = project_key or path.relative_to(self.root_dir).as_posix()
             files = self._undo["files"]
             if not files and self.repo:
@@ -494,13 +510,29 @@ class FileLedger:
             if key in files:
                 # A read-side reconciliation may precede a second update in the same transaction.
                 files[key]["previous_sha"] = files[key]["after_sha"]
-                files[key]["after_sha"] = _sha256_bytes(text.encode())
+                files[key]["after_sha"] = after_sha
             else:
                 files[key] = {"before": path.read_bytes().decode("utf-8") if path.exists() else None,
-                              "after_sha": _sha256_bytes(text.encode())}
+                              "after_sha": after_sha}
             # The durable before-image must precede every replace, including HEAD.
             _atomic_write_text(self._journal, json.dumps(self._undo, ensure_ascii=False))
+
+    def _write(self, path: Path, text: str, *, project_key: str | None = None) -> tuple[int, str]:
+        self._stage_file(path, text, project_key=project_key)
         return _atomic_write_text(path, text)
+
+    def publish_files(self, files: dict[Path, str | None]):
+        """Publish related files under one undo journal. None denotes deletion."""
+        with self.transaction():
+            for path, text in files.items():
+                key = path.relative_to(self.root_dir).as_posix()
+                if self._publication_path(key) != path:
+                    raise CardReloadError("Invalid publication target")
+                if text is None:
+                    self._stage_file(path, None)
+                    path.unlink(missing_ok=True)
+                else:
+                    self._write(path, text)
 
     def _load_text(self, path: Path) -> str:
         self._recover_if_needed()
@@ -627,7 +659,7 @@ class FileLedger:
             )
 
         expected_pointer = f"archive/{card.episode_id}_raw.jsonl"
-        frozen_card = card.model_copy(update={"frozen": True, "raw_pointer": expected_pointer})
+        frozen_card = card.priced().model_copy(update={"frozen": True, "raw_pointer": expected_pointer})
 
         # 1. Write lossless raw archive JSONL first
         raw_lines = [t.model_dump_json() for t in turns]
@@ -671,13 +703,21 @@ class FileLedger:
         path = self.card_json_path(sid, eid)
         md = self.card_md_path(sid, eid)
         original = path.read_bytes().decode("utf-8")
+        if self.repo:
+            row = self.repo.get_episode_index(sid).get(eid)
+            if row and row["native_tail_attached"]:
+                turns = self.load_raw_archive(sid,eid)
+                if (any(t.session_id!=sid or t.episode_id not in (None,eid) for t in turns)
+                        or [t.turn_id for t in turns]!=json.loads(row["archive_turn_ids_json"])):
+                    raise ValueError("Attached archive identity changed")
         if EpisodeCard.model_validate_json(original) != old_card:
             raise ConcurrencyConflictError("Episode changed during refold")
         backup = path.parent / "history" / f"{eid}.v{old_card.revision}.json"
         if backup.exists() and backup.read_bytes() != original.encode("utf-8"):
             raise ConcurrencyConflictError("Revision backup already exists")
         self._write(backup, original)
-        new = card.model_copy(update={"frozen": True, "revision": old_card.revision + 1,
+        new = card.priced().model_copy(update={"created_at":old_card.created_at, "updated_at":utc_now_iso(),
+                                      "frozen": True, "revision": old_card.revision + 1,
                                       "raw_pointer": old_card.raw_pointer})
         jt, js = self._write(path, new.model_dump_json(indent=2) + "\n")
         mt, ms = self._write(md, render_card_markdown(new))
@@ -909,7 +949,7 @@ class FileLedger:
         if reloaded_from_edit:
             # A manual edit invalidates optimistic UI clients just like an explicit refold.
             if db_row is not None:
-                card = card.model_copy(update={"revision": db_row["revision"] + 1})
+                card = card.priced().model_copy(update={"created_at":db_row["created_at"], "updated_at":utc_now_iso(), "revision": db_row["revision"] + 1})
             # Sync both JSON (with user_verified=True) and MD view cleanly
             new_json_text = json.dumps(card.model_dump(mode="json"), indent=2, ensure_ascii=False) + "\n"
             json_mtime_ns, json_sha = self._write(json_path, new_json_text)
@@ -969,6 +1009,37 @@ class FileLedger:
             if card.episode_id == episode_id:
                 return card
         return None
+
+    def attach_native_tail(self, turn: Turn) -> bool:
+        """Publish the raw tail and consumption marker together with the transcript cursor."""
+        sid = turn.session_id
+        with self.transaction():
+            commit = self.repo.pending_native_commit(sid, turn.turn_id)
+            if not commit:
+                return False
+            eid = commit["episode_id"]
+            archived = self.load_raw_archive(sid, eid)
+            if [t.turn_id for t in archived] != commit["archived_turn_ids"]:
+                return False
+            placeholder_turn_id = None
+            if commit["synthetic"]:
+                if len(archived) != 1 or not archived[0].user_content.startswith("[native_commit] "):
+                    return False
+                placeholder_turn_id = archived[0].turn_id
+                archived.clear()
+            if not self.repo.cas_mark_turns_folded(sid, [turn.turn_id], eid,
+                    boundary_damping_next=self.repo.get_session(sid).boundary_damping_active):
+                return False
+            if placeholder_turn_id is not None:
+                self.repo.delete_synthetic_turn(sid, placeholder_turn_id, eid)
+            archived.append(turn.model_copy(update={"episode_id": eid}))
+            self._write(self.archive_path(sid, eid), "".join(t.model_dump_json() + "\n" for t in archived))
+            with self.repo._connect() as db:
+                db.execute("""UPDATE episodes SET archive_turn_ids_json=?,native_tail_attached=1
+                    WHERE session_id=? AND episode_id=?""",(json.dumps([t.turn_id for t in archived]),sid,eid))
+            self.repo.record_audit_event(sid, "post_commit_attached",
+                {"episode_id": eid, "synthetic": commit["synthetic"], "archived_turn_ids":[t.turn_id for t in archived]}, turn_id=turn.turn_id)
+            return True
 
     def load_raw_archive(self, session_id: str, episode_id: str) -> list[Turn]:
         """Load 100% lossless archived turns for an episode (used by /unfold)."""

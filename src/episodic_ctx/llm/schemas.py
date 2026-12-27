@@ -33,6 +33,16 @@ GATEKEEPER_JSON_SCHEMA: dict[str, Any] = {
     ],
 }
 
+GATEKEEPER_MILESTONE_JSON_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        **GATEKEEPER_JSON_SCHEMA["properties"],
+        "milestone_prefix": {"type": "boolean"},
+    },
+    "required": [*GATEKEEPER_JSON_SCHEMA["required"], "milestone_prefix"],
+}
+
 CONSOLIDATOR_CARD_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
@@ -59,11 +69,17 @@ CONSOLIDATOR_ENVELOPE_JSON_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
     "properties": {
         "episode": CONSOLIDATOR_CARD_JSON_SCHEMA,
+        "corrections": {"type":["array","null"],"items":{
+            "type":"object","additionalProperties":False,
+            "properties":{"action":{"type":"string","enum":["replace","invalidate","restore"]},
+                          "invalidated_claim":{"type":"string"},"replacement_claim":{"type":["string","null"]},
+                          "verbatim_quote":{"type":"string"},"quote_turn":{"type":"integer"}},
+            "required":["action","invalidated_claim","replacement_claim","verbatim_quote","quote_turn"]}},
         "state_snapshot": {"type": ["string", "null"]},
         "pending_tasks": {
             "type": ["array", "null"],
             "items": {"type": "string"},
         },
     },
-    "required": ["episode", "state_snapshot", "pending_tasks"],
+    "required": ["episode", "state_snapshot", "pending_tasks", "corrections"],
 }

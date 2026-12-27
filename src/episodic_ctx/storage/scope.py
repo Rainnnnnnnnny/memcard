@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from dataclasses import asdict,replace
 from episodic_ctx.harnesses.git_context import detect_git_context
 from episodic_ctx.storage.file_ledger import (
@@ -27,6 +28,15 @@ from typing import Literal
 from episodic_ctx.config import get_memcard_home
 from episodic_ctx.models import EpisodeCard, HarnessKind, PendingTask, utc_now_iso
 from episodic_ctx.storage.file_ledger import FileLedger
+from episodic_ctx.storage.global_canon import (
+    GLOBAL_CANON_FILENAME,
+    add_rule_to_global_canon,
+    normalize_global_canon_text,
+    remove_rule_from_global_canon,
+    render_effective_global_canon,
+    validate_global_canon,
+)
+from episodic_ctx.storage.global_hub import GlobalHubLedger
 from episodic_ctx.storage.sqlite_repo import SQLiteRepository
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -61,6 +71,39 @@ def compute_branch_dir_name(git_branch: str) -> str:
     return f"{make_slug(git_branch, max_len=24, default='branch')}_{digest}"
 
 
+def is_non_project_dir(cwd: str | Path | None, *, memcard_home: Path | None = None) -> bool:
+    """Return True for host app install dirs, MemCard's own plugin bundle dir, or MEMCARD_HOME ledger dir."""
+    if not cwd:
+        return True
+    raw = str(cwd).replace("/", "\\").lower()
+    if "\\windowsapps\\openai.codex_" in raw:
+        return True
+    if "\\.gemini\\config\\plugins\\memcard" in raw and (
+        raw.rstrip("\\").endswith("\\.gemini\\config\\plugins\\memcard")
+        or "\\.gemini\\config\\plugins\\memcard\\" in raw
+    ):
+        return True
+    try:
+        resolved = Path(cwd).resolve()
+    except OSError:
+        return False
+    try:
+        plugin_dir = (Path.home() / ".gemini" / "config" / "plugins" / "memcard").resolve()
+        if resolved == plugin_dir or resolved.is_relative_to(plugin_dir):
+            return True
+    except (OSError, RuntimeError, ValueError):
+        pass
+    if memcard_home is not None:
+        try:
+            home_resolved = Path(memcard_home).resolve()
+            projects_dir = (home_resolved / "projects").resolve()
+            if resolved == home_resolved or resolved == projects_dir or resolved.is_relative_to(projects_dir):
+                return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
 @dataclass(frozen=True)
 class ProjectScope:
     project_id: str
@@ -82,6 +125,8 @@ class BranchHandoffMeta:
     last_session_id: str | None = None
     head_commit_sha: str = ""
     updated_at: str = ""
+    head_synced_up_to_episode: str = ""
+    head_synced_session_id: str = ""
 
 
 class ScopeManager:
@@ -111,6 +156,7 @@ class ScopeManager:
         self._git_cache = {}
         self.repo = repo
         self.memcard_home = (memcard_home or get_memcard_home()).resolve()
+        self.global_hub = GlobalHubLedger(self.repo, memcard_home=self.memcard_home)
 
     def resolve_scope(self, cwd: str | Path, *, task_track: str | None = None) -> ProjectScope:
         # A Stop immediately followed by PreCompact should not spawn Git again.
@@ -165,13 +211,47 @@ class ScopeManager:
 
     def register(self,scope):
         path = scope.ledger_dir/"project.json"
+        existing_projects = self.repo.list_projects()
+        known_in_db = any(p["project_id"] == scope.project_id for p in existing_projects)
+        disk_profile = None
         if not path.exists():
             data = {k:getattr(scope,k) for k in ("project_id","canonical_root","repo_slug","storage_mode")}
+            data["profile"] = self.repo.get_project_profile(scope.project_id)
             _atomic_write_text(path,json.dumps(data,ensure_ascii=False,indent=2))
+        elif not known_in_db:
+            try:
+                loaded = json.loads(path.read_text(encoding="utf8"))
+                if isinstance(loaded, dict) and loaded.get("profile") in ("engineering", "creative", "general"):
+                    disk_profile = str(loaded["profile"])
+            except (OSError, ValueError):
+                disk_profile = None
         if not any(p["project_id"]==scope.project_id and p["ledger_dir"]==str(scope.ledger_dir)
-                   for p in self.repo.list_projects()):
+                   for p in existing_projects):
             self.repo.upsert_project(scope)
+        if disk_profile is not None:
+            self.repo.set_project_profile(scope.project_id, disk_profile, sync_sessions=False)
         self.repo.claim_branch(scope)
+
+    def get_project_profile(self, scope: ProjectScope) -> str:
+        return self.repo.get_project_profile(scope.project_id)
+
+    def set_project_profile(self, scope: ProjectScope, profile: str) -> str:
+        with self.repo.fold_transaction():
+            updated = self.repo.set_project_profile(scope.project_id, profile)
+            path = scope.ledger_dir / "project.json"
+            data: dict[str, object] = {}
+            if path.exists():
+                try:
+                    loaded = json.loads(path.read_text(encoding="utf8"))
+                    if isinstance(loaded, dict):
+                        data = loaded
+                except (OSError, ValueError):
+                    data = {}
+            for k in ("project_id", "canonical_root", "repo_slug", "storage_mode"):
+                data.setdefault(k, getattr(scope, k))
+            data["profile"] = updated
+            _atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2))
+            return updated
 
     @staticmethod
     def branch_dir(scope):
@@ -216,6 +296,55 @@ class ScopeManager:
             self._shared_ledger(scope).write_project_file(scope.ledger_dir / "pinned_canon.md", text.strip())
             return text.strip()
 
+    def global_canon_path(self) -> Path:
+        return self.memcard_home / GLOBAL_CANON_FILENAME
+
+    def _read_global_canon_unlocked(self) -> str:
+        path = self.global_canon_path()
+        return normalize_global_canon_text(path.read_text(encoding="utf8")) if path.exists() else ""
+
+    def load_global_canon(self) -> str:
+        with self.repo.fold_transaction():
+            return self._read_global_canon_unlocked()
+
+    def load_effective_global_canon(self, profile: str | None = "engineering") -> str:
+        return render_effective_global_canon(self.load_global_canon(), profile)
+
+    def save_global_canon(self, text: str, *, expected_sha256: str | None = None) -> str:
+        normalized = validate_global_canon(text)
+        with self.repo.fold_transaction():
+            existing = self._read_global_canon_unlocked()
+            if expected_sha256 is not None and text_sha256(existing) != expected_sha256:
+                raise ConcurrencyConflictError("Global canon conflict")
+            _atomic_write_text(self.global_canon_path(), (normalized + "\n") if normalized else "")
+            return normalized
+
+    def add_global_rule(self, rule: str, *, category: str = "all") -> str:
+        with self.repo.fold_transaction():
+            existing = self._read_global_canon_unlocked()
+            updated, changed = add_rule_to_global_canon(existing, rule, category=category)
+            if changed:
+                _atomic_write_text(self.global_canon_path(), (updated + "\n") if updated else "")
+            return updated
+
+    def remove_global_rule(
+        self,
+        *,
+        rule: str | None = None,
+        index: int | None = None,
+        category: str | None = None,
+    ) -> tuple[str, list[str]]:
+        with self.repo.fold_transaction():
+            existing = self._read_global_canon_unlocked()
+            updated, removed = remove_rule_from_global_canon(
+                existing, rule=rule, index=index, category=category
+            )
+            if removed:
+                self.global_hub._read_auto_unlocked()
+                _atomic_write_text(self.global_canon_path(), (updated + "\n") if updated else "")
+                self.global_hub.mark_dismissed_rules(removed)
+            return updated, removed
+
     def load_branch_state(self, scope: ProjectScope) -> tuple[str, list[PendingTask]]:
         with self.repo.fold_transaction():
             self._shared_ledger(scope)
@@ -232,12 +361,17 @@ class ScopeManager:
         tasks: list[PendingTask | str | dict] | None = None,
         merge_tasks: bool = False,
         expected_head_sha256: str | None = None,
+        expected_tasks_sha256: str | None = None,
     ) -> tuple[str, list[PendingTask]]:
         with self.repo.fold_transaction():
-            if expected_head_sha256 is not None or (merge_tasks and tasks is not None):
+            if expected_head_sha256 is not None or expected_tasks_sha256 is not None or (merge_tasks and tasks is not None):
                 current, existing = self.load_branch_state(scope)
                 if expected_head_sha256 is not None and text_sha256(current) != expected_head_sha256:
                     raise ConcurrencyConflictError("Branch HEAD conflict")
+                if tasks is not None and (expected_tasks_sha256 is not None or (expected_head_sha256 and not merge_tasks)):
+                    from .prefix_commit import compute_tasks_digest
+                    if expected_tasks_sha256 != compute_tasks_digest(existing):
+                        raise ConcurrencyConflictError("Branch tasks conflict or missing tasks digest")
                 if merge_tasks and tasks is not None:
                     tasks = merge_pending_tasks(existing, tasks, max_open=len(existing) + len(tasks))
                     if sum(t.status == "open" for t in tasks) > DEFAULT_MAX_OPEN_TASKS:
@@ -267,11 +401,37 @@ class ScopeManager:
         *,
         last_harness: HarnessKind,
         last_session_id: str | None,
+        head_synced_up_to_episode: str | None = None,
+        head_synced_session_id: str | None = None,
     ) -> BranchHandoffMeta:
         with self.repo.fold_transaction():
-            meta = BranchHandoffMeta(scope.project_id,scope.git_branch,last_harness,last_session_id,
-                                     scope.head_commit_sha,utc_now_iso())
-            self.repo.upsert_branch_handoff(meta,scope.branch_dir_name)
+            prev = self.load_handoff_meta(scope)
+            synced_ep = (
+                head_synced_up_to_episode
+                if head_synced_up_to_episode is not None
+                else (prev.head_synced_up_to_episode if prev else "")
+            )
+            synced_sid = (
+                head_synced_session_id
+                if head_synced_session_id is not None
+                else (prev.head_synced_session_id if prev else "")
+            )
+            meta = BranchHandoffMeta(
+                scope.project_id,
+                scope.git_branch,
+                last_harness,
+                last_session_id,
+                scope.head_commit_sha,
+                utc_now_iso(),
+                head_synced_up_to_episode=synced_ep,
+                head_synced_session_id=synced_sid,
+            )
+            self.repo.upsert_branch_handoff(
+                meta,
+                scope.branch_dir_name,
+                head_synced_up_to_episode=synced_ep,
+                head_synced_session_id=synced_sid,
+            )
             self._shared_ledger(scope).write_project_file(
                 self.branch_dir(scope) / "handoff_meta.json", json.dumps(asdict(meta), indent=2))
             return meta
@@ -305,6 +465,49 @@ class ScopeManager:
 
     def collect_project_rejected_tombstones(self,scope,*,limit=20):
         return list(dict.fromkeys(t for c in reversed(self._project_cards(scope)) for t in c.rejected))[:limit]
+
+    def delete_project(self, project_id: str) -> dict[str, object]:
+        """Safely delete a project's MemCard memory slot (SQLite rows + ledger dir only; NEVER workspace source)."""
+        import uuid
+        import logging
+        staged = None
+        try:
+            with self.repo.fold_transaction(), self.repo._connect() as db:
+                row = db.execute("SELECT * FROM projects WHERE project_id=?", (project_id,)).fetchone()
+                if not row:
+                    raise KeyError(project_id)
+                ledger_dir = Path(row["ledger_dir"]).resolve()
+                local = row["storage_mode"] == "local"
+                base = Path(row["canonical_root"]).resolve() if local else (self.memcard_home / "projects").resolve()
+                expected = base / (".memcard" if local else project_id)
+                if (ledger_dir != expected or ledger_dir.parent != base or
+                        (local and ledger_dir.exists() and not (ledger_dir/"project.json").is_file())):
+                    raise ValueError("Unsafe ledger path")
+                if ledger_dir.exists():
+                    staged = ledger_dir.rename(base / (".deleting-" + uuid.uuid4().hex))
+                deleted = self.repo.delete_project(project_id)
+        except BaseException:
+            if staged:
+                staged.rename(ledger_dir)
+            raise
+        self._git_cache.clear()
+        for key in list(self._ledgers):
+            if key.is_relative_to(ledger_dir):
+                self._ledgers.pop(key)
+        removed_dir = False
+        if staged:
+            try:
+                shutil.rmtree(staged)
+                removed_dir = True
+            except OSError:
+                logging.exception("Project removed, cleanup pending at %s", staged)
+                raise
+
+        return {
+            "project_id": project_id,
+            "removed_ledger_dir": removed_dir,
+            "deleted_sessions": deleted.get("deleted_sessions", 0),
+        }
 
     def get_session_ledger(self, scope: ProjectScope) -> FileLedger:
         sessions_root = scope.ledger_dir / "sessions"

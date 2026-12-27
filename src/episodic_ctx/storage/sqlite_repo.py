@@ -17,7 +17,7 @@ from episodic_ctx.models import EpisodeCard, SessionMeta, Turn, estimate_tokens,
 
 
 def clean_preview(text: str, limit: int | None = 160) -> str:
-    for tag in ("send_user_message_question_reply", "SYSTEM_MESSAGE"):
+    for tag in ("send_user_message_question_reply", "SYSTEM_MESSAGE", "USER_SETTINGS_CHANGE"):
         text = re.sub(fr"<{tag}>.*?(?:</{tag}>|$)", " ", text, flags=re.S | re.I)
     text = re.sub(r"<ADDITIONAL_METADATA>.*?(?:</ADDITIONAL_METADATA>|$)", " ", text, flags=re.S | re.I)
     text = re.sub(r"</?USER_REQUEST>", " ", text, flags=re.I)
@@ -75,6 +75,12 @@ class SQLiteRepository:
     def _upgrade_memcard(self):
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            from .rollover import migrate
+            from . import fold_lease
+            migrate(conn)
+            fold_lease.migrate(conn)
+            from . import corrections
+            corrections.migrate(conn)
             conn.execute("""CREATE TABLE IF NOT EXISTS backend_usage (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 project_id TEXT,
@@ -159,13 +165,54 @@ class SQLiteRepository:
                 nudged_epoch INTEGER NOT NULL DEFAULT -1,
                 nudged_episodes INTEGER NOT NULL DEFAULT -1,
                 updated_at TEXT NOT NULL)""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS workspace_focus (
+                project_id TEXT NOT NULL,
+                git_branch TEXT NOT NULL,
+                source_harness TEXT NOT NULL DEFAULT 'proxy',
+                focused_at TEXT NOT NULL,
+                PRIMARY KEY (project_id, git_branch))""")
             shared = ["project_id TEXT","git_branch TEXT","source_harness TEXT NOT NULL DEFAULT 'proxy'"]
-            for table, columns in {"projects":["display_name TEXT NOT NULL DEFAULT ''"], "episodes":shared, "sessions":shared+["external_session_id TEXT",
-                    "transcript_path TEXT","transcript_offset INTEGER NOT NULL DEFAULT 0",
+            for table, columns in {
+                "projects": [
+                    "display_name TEXT NOT NULL DEFAULT ''",
+                    "profile TEXT NOT NULL DEFAULT 'engineering'",
+                ],
+                "episodes": shared + [
+                    "archive_turn_ids_json TEXT NOT NULL DEFAULT '[]'",
+                    "native_tail_attached INTEGER NOT NULL DEFAULT 0",
+                    "head_eligibility TEXT NOT NULL DEFAULT 'unknown'",
+                    "head_baseline TEXT NOT NULL DEFAULT ''",
+                    "head_source_revision INTEGER NOT NULL DEFAULT 0",
+                ],
+                "sessions": shared + [
+                    "hook_focused_at TEXT NOT NULL DEFAULT ''",
+                    "hook_focus_kind TEXT NOT NULL DEFAULT ''",
+                    "injected_pinned_sha256 TEXT NOT NULL DEFAULT ''",
+                    "external_session_id TEXT",
+                    "injected_correction_seq INTEGER NOT NULL DEFAULT 0",
+                    "rewrite_epoch INTEGER NOT NULL DEFAULT 0",
+                    "cursor_hash TEXT NOT NULL DEFAULT ''",
+                    "transcript_path TEXT", "transcript_offset INTEGER NOT NULL DEFAULT 0",
                     "host_context_tokens INTEGER NOT NULL DEFAULT 0",
                     "host_context_window INTEGER NOT NULL DEFAULT 0",
                     "host_model TEXT NOT NULL DEFAULT ''",
-                    "host_total_tokens INTEGER NOT NULL DEFAULT 0"]}.items():
+                    "host_total_tokens INTEGER NOT NULL DEFAULT 0",
+                    "is_internal_worker INTEGER NOT NULL DEFAULT 0",
+                ],
+                "turns": [
+                    "source_kind TEXT NOT NULL DEFAULT 'normal'",
+                    "continued_from_episode TEXT DEFAULT NULL",
+                    "extended_at TEXT NOT NULL DEFAULT ''",
+                ],
+                "branch_handoffs": [
+                    "head_synced_up_to_episode TEXT NOT NULL DEFAULT ''",
+                    "head_synced_session_id TEXT NOT NULL DEFAULT ''",
+                ],
+                "antigravity_hook_state": [
+                    "last_seen_at TEXT NOT NULL DEFAULT ''",
+                    "delta_cursor_json TEXT NOT NULL DEFAULT '{}'",
+                ],
+            }.items():
                 existing = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
                 for col in columns:
                     if col.split()[0] not in existing:
@@ -327,10 +374,13 @@ class SQLiteRepository:
     def _migrate_schema(conn: sqlite3.Connection) -> None:
         additions = {
             "sessions": ["parent_session_id TEXT", "branch_turn_id INTEGER",
-                         "profile TEXT NOT NULL DEFAULT 'general'", "last_static_prefix_sha TEXT NOT NULL DEFAULT ''"],
+                         "profile TEXT NOT NULL DEFAULT 'general'", "last_static_prefix_sha TEXT NOT NULL DEFAULT ''",
+                         "is_internal_worker INTEGER NOT NULL DEFAULT 0"],
             "episodes": ["revision INTEGER NOT NULL DEFAULT 1", "entities_json TEXT NOT NULL DEFAULT '[]'"],
             "turns": ["prose_token_estimate INTEGER NOT NULL DEFAULT 0", "io_token_estimate INTEGER NOT NULL DEFAULT 0",
-                      "raw_messages_json TEXT", "rolled_back INTEGER NOT NULL DEFAULT 0"],
+                      "raw_messages_json TEXT", "rolled_back INTEGER NOT NULL DEFAULT 0",
+                      "source_kind TEXT NOT NULL DEFAULT 'normal'",
+                      "continued_from_episode TEXT DEFAULT NULL"],
         }
         conn.execute("BEGIN IMMEDIATE")
         for table, columns in additions.items():
@@ -369,11 +419,13 @@ class SQLiteRepository:
 
     @staticmethod
     def _row_to_session(row: sqlite3.Row) -> SessionMeta:
+        keys = row.keys()
         return SessionMeta(
             session_id=row["session_id"],
             project_id=row["project_id"],git_branch=row["git_branch"],source_harness=row["source_harness"],
             external_session_id=row["external_session_id"],transcript_path=row["transcript_path"],
             transcript_offset=row["transcript_offset"],
+            is_internal_worker=bool(row["is_internal_worker"]) if "is_internal_worker" in keys else False,
             parent_session_id=row["parent_session_id"],
             branch_turn_id=row["branch_turn_id"],
             profile=row["profile"],
@@ -389,6 +441,7 @@ class SQLiteRepository:
 
     @staticmethod
     def _row_to_turn(row: sqlite3.Row) -> Turn:
+        keys = row.keys()
         raw = json.loads(row["raw_messages_json"] or "null")
         return Turn(
             raw_messages=raw,
@@ -403,6 +456,8 @@ class SQLiteRepository:
             char_count=row["char_count"],
             token_estimate=row["token_estimate"],
             created_at=row["created_at"],
+            source_kind=row["source_kind"] if "source_kind" in keys and row["source_kind"] else "normal",
+            continued_from_episode=row["continued_from_episode"] if "continued_from_episode" in keys else None,
         )
 
     def get_session(self, session_id: str) -> SessionMeta | None:
@@ -472,12 +527,51 @@ class SQLiteRepository:
                 updated_at=now,
             )
 
-    def list_sessions(self) -> list[SessionMeta]:
+    def list_sessions(self, *, include_internal_workers: bool = False) -> list[SessionMeta]:
         with self._lock, self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM sessions ORDER BY updated_at DESC, session_id ASC"
-            ).fetchall()
+            if include_internal_workers:
+                rows = conn.execute(
+                    "SELECT * FROM sessions ORDER BY updated_at DESC, session_id ASC"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM sessions WHERE is_internal_worker = 0 ORDER BY updated_at DESC, session_id ASC"
+                ).fetchall()
             return [self._row_to_session(r) for r in rows]
+
+    def mark_session_internal_worker(self, session_id: str) -> None:
+        """Persistently mark `session_id` as an internal worker (independent of lease lifecycle)."""
+        with self.fold_transaction(), self._connect() as conn:
+            row = conn.execute(
+                "SELECT session_id FROM sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            now = utc_now_iso()
+            if row is None:
+                conn.execute(
+                    """
+                    INSERT INTO sessions (
+                        session_id, fingerprint, turn_count, episode_count,
+                        active_start_turn, boundary_damping_active, is_internal_worker, created_at, updated_at
+                    )
+                    VALUES (?, NULL, 0, 0, 1, 0, 1, ?, ?)
+                    """,
+                    (session_id, now, now),
+                )
+            else:
+                conn.execute(
+                    "UPDATE sessions SET is_internal_worker = 1, updated_at = ? WHERE session_id = ?",
+                    (now, session_id),
+                )
+
+    def is_session_internal_worker(self, session_id: str) -> bool:
+        """Return True if `session_id` is persisted as an internal worker."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT is_internal_worker FROM sessions WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+            return bool(row and row[0])
 
     def set_boundary_damping(self, session_id: str, active: bool) -> None:
         with self._lock, self._connect() as conn:
@@ -496,6 +590,8 @@ class SQLiteRepository:
         prose_token_estimate: int | None = None,
         io_token_estimate: int = 0,
         raw_messages: list[dict[str, Any]] | None = None,
+        source_kind: str = "normal",
+        continued_from_episode: str | None = None,
     ) -> Turn:
         with self.fold_transaction(), self._connect() as conn:
             row = conn.execute(
@@ -537,15 +633,18 @@ class SQLiteRepository:
                 assistant_content=assistant_content,
                 episode_id=None,
                 created_at=now,
+                source_kind=source_kind,
+                continued_from_episode=continued_from_episode,
             )
             conn.execute(
                 """
                 INSERT INTO turns (
                     session_id, turn_id, user_content, assistant_content,
                     episode_id, char_count, token_estimate, created_at,
-                    prose_token_estimate, io_token_estimate, raw_messages_json
+                    prose_token_estimate, io_token_estimate, raw_messages_json,
+                    source_kind, continued_from_episode
                 )
-                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     turn.session_id,
@@ -558,6 +657,8 @@ class SQLiteRepository:
                     turn.prose_token_estimate,
                     turn.io_token_estimate,
                     json.dumps(raw_messages, ensure_ascii=False) if raw_messages is not None else None,
+                    turn.source_kind,
+                    turn.continued_from_episode,
                 ),
             )
             conn.execute(
@@ -595,18 +696,18 @@ class SQLiteRepository:
                 """
                 UPDATE turns
                 SET assistant_content=?, char_count=?, token_estimate=?,
-                    prose_token_estimate=?, io_token_estimate=?, raw_messages_json=?
-                WHERE session_id=? AND turn_id=?
+                    prose_token_estimate=?, io_token_estimate=?, raw_messages_json=?, extended_at=?
+                WHERE session_id=? AND turn_id=? AND rolled_back=0 AND episode_id IS NULL
                 """,
                 (
                     merged, len(row["user_content"]) + len(merged), prose + io, prose, io,
                     json.dumps(merged_raw, ensure_ascii=False) if merged_raw is not None else None,
-                    session_id, turn_id,
+                    now, session_id, turn_id,
                 ),
             )
             conn.execute("UPDATE sessions SET updated_at=? WHERE session_id=?", (now, session_id))
             updated = conn.execute(
-                "SELECT * FROM turns WHERE session_id=? AND turn_id=?", (session_id, turn_id)
+                "SELECT * FROM turns WHERE session_id=? AND turn_id=? AND rolled_back=0", (session_id, turn_id)
             ).fetchone()
             return self._row_to_turn(updated)
 
@@ -621,6 +722,15 @@ class SQLiteRepository:
                              (sid, after_turn_id))
                 conn.execute("UPDATE sessions SET turn_count=?, updated_at=? WHERE session_id=?",
                              (after_turn_id, utc_now_iso(), sid))
+                from . import corrections
+                corrections.rollback(conn,sid,after_turn_id)
+                self.record_audit_event(sid, "active_rollback", {"turn_ids": ids})
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fold_leases'").fetchone():
+                    from .fold_lease import supersede_stale_history
+                    epoch = conn.execute(
+                        "SELECT rewrite_epoch+(SELECT COUNT(*) FROM turns WHERE session_id=s.session_id AND rolled_back=1) FROM sessions s WHERE session_id=?", (sid,)
+                    ).fetchone()[0]
+                    supersede_stale_history(conn, sid, epoch)
             return ids
 
     def fork_session(self, parent_sid: str, branch_sid: str, branch_turn_id: int) -> SessionMeta:
@@ -634,28 +744,46 @@ class SQLiteRepository:
                          (branch_sid, parent_sid, branch_turn_id, parent.profile, now, now))
             return self._row_to_session(conn.execute("SELECT * FROM sessions WHERE session_id=?", (branch_sid,)).fetchone())
 
-    def branch_session_stats(self, project_id: str, branch: str, *, include_empty: bool = True) -> list[dict]:
+    def branch_session_stats(
+        self,
+        project_id: str,
+        branch: str,
+        *,
+        include_empty: bool = True,
+        include_internal_workers: bool = False,
+    ) -> list[dict]:
         # Same active predicate as get_active_turns, without materializing transcripts.
+        # Late continuations stay in the active buffer for losslessness, but never inflate user turn counts.
         with self._lock, self._connect() as conn:
             rows = conn.execute("""
-                SELECT s.session_id, s.source_harness, s.external_session_id, s.updated_at,
+                SELECT s.session_id, s.source_harness, s.external_session_id, s.updated_at, s.hook_focused_at, s.hook_focus_kind,
+                       COALESCE(s.transcript_path,'') <> '' AS has_transcript,
                        (SELECT topic FROM episodes e WHERE e.session_id=s.session_id AND e.frozen=1
                         ORDER BY e.end_turn DESC, e.created_at DESC LIMIT 1) AS latest_topic,
                        (SELECT user_content FROM turns u WHERE u.session_id=s.session_id AND u.rolled_back=0
+                        AND u.source_kind != 'late_continuation'
                         ORDER BY u.turn_id LIMIT 1) AS first_message,
                        s.host_context_window, s.host_model, s.host_context_tokens, s.host_total_tokens, s.episode_count AS folded_cards,
-                       COUNT(t.turn_id) FILTER (WHERE t.episode_id IS NULL) AS active_turns,
+                       COUNT(t.turn_id) FILTER (WHERE t.episode_id IS NULL AND t.source_kind != 'late_continuation') AS active_turns,
                        COALESCE(SUM(t.prose_token_estimate) FILTER (WHERE t.episode_id IS NULL),0) AS active_prose_tokens,
                        COALESCE(SUM(t.io_token_estimate) FILTER (WHERE t.episode_id IS NULL),0) AS active_io_tokens,
                        CASE WHEN s.host_total_tokens > 0 THEN s.host_total_tokens
-                            ELSE COALESCE(SUM(t.token_estimate),0) END AS total_tokens
+                            ELSE COALESCE(SUM(t.token_estimate),0) END AS total_tokens,
+                       COALESCE(MAX(MAX(t.created_at,t.extended_at)), '') AS last_turn_at,
+                       COALESCE((SELECT MAX(e2.created_at) FROM episodes e2 WHERE e2.session_id=s.session_id AND e2.frozen=1), '') AS last_episode_at
                 FROM sessions s LEFT JOIN turns t ON t.session_id=s.session_id AND t.rolled_back=0
-                WHERE s.project_id=? AND s.git_branch=?
+                WHERE s.project_id=? AND s.git_branch=? AND (? OR s.is_internal_worker=0)
                 GROUP BY s.session_id HAVING ? OR COUNT(t.turn_id)>0 OR s.episode_count>0
                 ORDER BY s.updated_at DESC, s.session_id
-            """, (project_id, branch, include_empty))
+            """, (project_id, branch, include_internal_workers, include_empty))
             stats = [dict(row) for row in rows]
         for row in stats:
+            # A background archive is activity for delta sync, not foreground user input.
+            real_at = max(row["last_turn_at"] or "", row.pop("last_episode_at") or "")
+            row["last_activity_at"] = min(row["updated_at"], real_at) if (real_at and row["updated_at"]) else real_at
+            # Bootstrap inserts turns now but restores the source log's mtime on the session.
+            # Bound the foreground fallback too, without letting later archives advance it.
+            row["last_turn_at"] = min(row["last_turn_at"], row["last_activity_at"])
             row["current_context_tokens"] = (row["host_context_tokens"] or
                                              row["active_prose_tokens"] + row["active_io_tokens"])
             message = clean_preview(row.pop("first_message") or "", 37)
@@ -675,16 +803,59 @@ class SQLiteRepository:
         with self._connect() as conn:
             return conn.total_changes, conn.execute("PRAGMA data_version").fetchone()[0]
 
-    def recent_active_turns(self, project_id: str, branch: str, *, limit: int = 5) -> list[dict]:
+    def recent_active_turns(
+        self,
+        project_id: str,
+        branch: str,
+        *,
+        limit: int = 5,
+        include_internal_workers: bool = False,
+    ) -> list[dict]:
         with self._lock, self._connect() as conn:
             rows = conn.execute("""
                 SELECT t.session_id, s.source_harness, t.turn_id, t.created_at, t.user_content,
-                       t.assistant_content, t.prose_token_estimate, t.io_token_estimate
+                       t.assistant_content, t.prose_token_estimate, t.io_token_estimate,
+                       t.source_kind, t.continued_from_episode
                 FROM sessions s JOIN turns t ON s.session_id=t.session_id
-                WHERE s.project_id=? AND s.git_branch=? AND t.episode_id IS NULL AND t.rolled_back=0
+                WHERE s.project_id=? AND s.git_branch=? AND (? OR s.is_internal_worker=0)
+                  AND t.episode_id IS NULL AND t.rolled_back=0
                 ORDER BY s.updated_at DESC, t.created_at DESC, t.turn_id DESC LIMIT ?
-            """, (project_id, branch, limit))
+            """, (project_id, branch, include_internal_workers, limit))
             return [dict(row) for row in rows]
+
+    def latest_episode_id(self, session_id: str) -> str | None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT episode_id FROM episodes WHERE session_id = ? "
+                "ORDER BY end_turn DESC, created_at DESC LIMIT 1",
+                (session_id,),
+            ).fetchone()
+            return str(row["episode_id"]) if row else None
+
+    def get_turn_coverage(self, session_id: str, turn_ids: list[int]) -> tuple[list[int], list[int]]:
+        """Return `(covered_turn_ids, uncovered_turn_ids)` for a fixed target turn_id set."""
+        if not turn_ids:
+            return [], []
+        placeholders = ",".join("?" for _ in turn_ids)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"SELECT turn_id, episode_id FROM turns "
+                f"WHERE session_id = ? AND turn_id IN ({placeholders}) AND rolled_back = 0",
+                [session_id, *turn_ids],
+            ).fetchall()
+        ep_by_id = {int(r["turn_id"]): r["episode_id"] for r in rows}
+        covered = [tid for tid in turn_ids if ep_by_id.get(tid) is not None]
+        uncovered = [tid for tid in turn_ids if ep_by_id.get(tid) is None]
+        return covered, uncovered
+
+    def get_folded_turns(self, session_id: str) -> list[Turn]:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM turns WHERE session_id = ? AND episode_id IS NOT NULL AND rolled_back = 0 "
+                "ORDER BY turn_id DESC",
+                (session_id,),
+            ).fetchall()
+            return [self._row_to_turn(r) for r in rows]
 
     def get_active_turns(self, session_id: str) -> list[Turn]:
         with self._lock, self._connect() as conn:
@@ -701,7 +872,9 @@ class SQLiteRepository:
     def history_epoch(self, sid: str) -> int:
         # Superseded rows are retained, even after their logical ID is reused.
         with self._lock, self._connect() as conn:
-            return conn.execute("SELECT COUNT(*) FROM turns WHERE session_id=? AND rolled_back=1", (sid,)).fetchone()[0]
+            row = conn.execute("""SELECT rewrite_epoch+(SELECT COUNT(*) FROM turns
+                WHERE session_id=s.session_id AND rolled_back=1) FROM sessions s WHERE session_id=?""",(sid,)).fetchone()
+            return row[0] if row else 0
 
     def first_user_content(self, sid: str) -> str | None:
         with self._lock, self._connect() as conn:
@@ -912,7 +1085,7 @@ class SQLiteRepository:
             cursor = conn.execute(
                 """
                 UPDATE episodes
-                SET topic = ?, entities_json = ?, revision = ?,
+                SET topic = ?, entities_json = ?, revision = ?, token_estimate = ?,
                     user_verified = ?,
                     json_mtime_ns = ?,
                     json_sha256 = ?,
@@ -922,7 +1095,7 @@ class SQLiteRepository:
                 WHERE session_id = ? AND episode_id = ?
                 """,
                 (
-                    card.topic, json.dumps(card.entities, ensure_ascii=False), card.revision,
+                    card.topic, json.dumps(card.entities, ensure_ascii=False), card.revision, card.token_estimate,
                     1 if card.user_verified else 0,
                     json_mtime_ns,
                     json_sha256,
@@ -964,6 +1137,34 @@ class SQLiteRepository:
             )
             return int(cursor.lastrowid)
 
+    def delete_synthetic_turn(self, sid: str, turn_id: int, episode_id: str) -> bool:
+        """Remove a replaced `[native_commit]` placeholder turn row inside the active write transaction."""
+        with self._lock, self._connect() as conn:
+            cursor = conn.execute(
+                "DELETE FROM turns WHERE session_id=? AND turn_id=? AND episode_id=? "
+                "AND rolled_back=0 AND user_content LIKE '[native_commit] %'",
+                (sid, turn_id, episode_id),
+            )
+            return bool(cursor.rowcount)
+
+    def pending_native_commit(self, sid: str, turn_id: int) -> dict[str, Any] | None:
+        """Under the ingest writer lock, require the first ordinary turn after a full commit."""
+        with self._lock, self._connect() as db:
+            event = db.execute("""SELECT event_type, payload_json FROM audit_events
+                WHERE session_id=? AND event_type IN ('native_commit','post_commit_attached','active_rollback')
+                ORDER BY id DESC LIMIT 1""", (sid,)).fetchone()
+            if not event or event["event_type"] != "native_commit":
+                return None
+            data = json.loads(event["payload_json"])
+            ids = data.get("archived_turn_ids")
+            if not ids or not data.get("episode_id") or data["episode_id"] != self.latest_episode_id(sid):
+                return None
+            if db.execute("""SELECT 1 FROM turns WHERE session_id=? AND rolled_back=0
+                    AND source_kind='normal' AND turn_id<? AND (turn_id>? OR episode_id IS NULL)
+                    LIMIT 1""", (sid, turn_id, ids[-1])).fetchone():
+                return None
+            return data
+
     def list_audit_events(
         self,
         session_id: str,
@@ -1000,6 +1201,52 @@ class SQLiteRepository:
                 results.append(item)
             return results
 
+    def list_branch_audit_events(
+        self,
+        project_id: str,
+        git_branch: str,
+        *,
+        event_types: tuple[str, ...] | None = None,
+        limit: int = 3,
+    ) -> list[dict[str, Any]]:
+        """Return latest background audit events scoped to a project branch."""
+        with self._lock, self._connect() as conn:
+            if event_types:
+                placeholders = ",".join("?" for _ in event_types)
+                rows = conn.execute(
+                    f"""
+                    SELECT a.id, a.session_id, a.turn_id, a.event_type, a.payload_json, a.created_at,
+                           s.source_harness
+                    FROM audit_events a
+                    JOIN sessions s ON s.session_id = a.session_id
+                    WHERE s.project_id = ? AND s.git_branch = ?
+                      AND a.event_type IN ({placeholders})
+                    ORDER BY a.id DESC LIMIT ?
+                    """,
+                    (project_id, git_branch, *event_types, max(1, min(int(limit), 20))),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT a.id, a.session_id, a.turn_id, a.event_type, a.payload_json, a.created_at,
+                           s.source_harness
+                    FROM audit_events a
+                    JOIN sessions s ON s.session_id = a.session_id
+                    WHERE s.project_id = ? AND s.git_branch = ?
+                    ORDER BY a.id DESC LIMIT ?
+                    """,
+                    (project_id, git_branch, max(1, min(int(limit), 20))),
+                ).fetchall()
+            results: list[dict[str, Any]] = []
+            for row in rows:
+                item = dict(row)
+                try:
+                    item["payload"] = json.loads(item.pop("payload_json"))
+                except json.JSONDecodeError:
+                    item["payload"] = {}
+                results.append(item)
+            return results
+
     def record_backend_usage(self, session_id, role, tier, result, project_id=None, source_harness="proxy"):
         with self._connect() as conn:
             meta = self.get_session(session_id)
@@ -1010,6 +1257,12 @@ class SQLiteRepository:
                  output_tokens,usage_estimated,latency_ms,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (session_id, project_id, source_harness, role, tier, result.backend_name, result.model,
                  result.input_tokens, result.output_tokens, result.usage_estimated, result.latency_ms, utc_now_iso()))
+
+    def session_context_meter(self, sid: str) -> dict:
+        with self._connect() as db:
+            row = db.execute("""SELECT host_context_tokens, host_context_window, host_model, source_harness
+                                FROM sessions WHERE session_id=?""", (sid,)).fetchone()
+            return dict(row) if row else {}
 
     def update_session_host_tokens(self, session_id, *, total_tokens=0, delta_tokens=0,
                                    context_tokens=0, reset_context=False, context_window=0, host_model=""):
@@ -1059,7 +1312,8 @@ class SQLiteRepository:
                 CASE WHEN s.host_total_tokens > 0 THEN s.host_total_tokens
                      ELSE COALESCE((SELECT SUM(t.token_estimate) FROM turns t
                                     WHERE t.session_id=s.session_id), 0) END)
-                FROM sessions s WHERE (? IS NULL OR s.session_id=?) AND (? IS NULL OR s.project_id=?)""",
+                FROM sessions s WHERE s.is_internal_worker=0
+                  AND (? IS NULL OR s.session_id=?) AND (? IS NULL OR s.project_id=?)""",
                 (session_id,session_id,project_id,project_id)).fetchone()[0] or 0
         if summary.main_session_tokens:
             summary.estimated_overhead_pct = round(
@@ -1166,37 +1420,256 @@ class SQLiteRepository:
         with self._connect() as c:
             return [dict(r) for r in c.execute("SELECT * FROM projects ORDER BY updated_at DESC")]
 
-    def upsert_branch_handoff(self,meta,branch_slug):
-        with self._connect() as c:
-            c.execute("INSERT OR REPLACE INTO branch_handoffs VALUES(?,?,?,?,?,?,?)",
-                      (meta.project_id,meta.git_branch,branch_slug,meta.last_harness,meta.last_session_id,
-                       meta.head_commit_sha,meta.updated_at))
+    def get_injected_pinned_sha256(self, sid):
+        with self._connect() as db:
+            row = db.execute("SELECT injected_pinned_sha256 FROM sessions WHERE session_id=?", (sid,)).fetchone()
+            return row[0] if row else ""
 
-    def get_branch_handoff(self,project_id,git_branch):
+    def set_injected_pinned_sha256(self, sid, sha):
+        with self._connect() as db:
+            db.execute("UPDATE sessions SET injected_pinned_sha256=? WHERE session_id=?", (sha, sid))
+
+    def record_workspace_focus(
+        self,
+        project_id: str,
+        git_branch: str,
+        source_harness: str = "proxy",
+        *, session_id: str | None = None, focus_kind: str = "",
+    ) -> str:
+        """Record real non-worker Hook workspace focus timestamp for instant project auto-detection."""
+        now = utc_now_iso()
+        with self.fold_transaction(), self._connect() as conn:
+            if session_id:
+                conn.execute("""UPDATE sessions SET hook_focused_at=?, hook_focus_kind=?
+                    WHERE project_id=? AND git_branch=? AND source_harness=? AND session_id=?
+                    AND is_internal_worker=0""", (now, focus_kind, project_id, git_branch, source_harness, session_id))
+            conn.execute(
+                """INSERT INTO workspace_focus (project_id, git_branch, source_harness, focused_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(project_id, git_branch) DO UPDATE SET
+                       source_harness=excluded.source_harness,
+                       focused_at=excluded.focused_at""",
+                (project_id, git_branch, source_harness, now),
+            )
+        return now
+
+    def latest_active_workspace(self, *, task_track: str | None = None) -> dict[str, Any] | None:
+        """Return the most recently active (project_id, git_branch, canonical_root, updated_at) tuple."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT a.project_id, a.git_branch, p.canonical_root,
+                       MAX(a.updated_at) AS updated_at,
+                       MAX(a.priority_rank) AS priority_rank
+                FROM (
+                    SELECT project_id, git_branch, focused_at AS updated_at, 2 AS priority_rank
+                    FROM workspace_focus
+                    UNION ALL
+                    SELECT project_id, git_branch, updated_at,
+                           CASE WHEN (turn_count > 0 OR episode_count > 0) THEN 1 ELSE 0 END AS priority_rank
+                    FROM sessions
+                    WHERE is_internal_worker = 0 AND (turn_count > 0 OR episode_count > 0 OR ?)
+                    UNION ALL
+                    SELECT project_id, git_branch, updated_at, 1 AS priority_rank
+                    FROM branch_handoffs
+                ) a
+                JOIN projects p ON p.project_id = a.project_id
+                GROUP BY a.project_id, a.git_branch
+                ORDER BY
+                    CASE WHEN MAX(a.priority_rank) > 0 THEN 1 ELSE 0 END DESC,
+                    MAX(a.updated_at) DESC,
+                    a.project_id, a.git_branch
+                """,
+                (bool(task_track),),
+            ).fetchall()
+            for r in rows:
+                pid, br = r["project_id"], r["git_branch"]
+                tracks = self.tracked_branches(pid)
+                if task_track:
+                    if not (br in tracks and br.endswith("@" + task_track)):
+                        continue
+                elif task_track == "":
+                    if br in tracks:
+                        continue
+                return {
+                    "project_id": pid,
+                    "git_branch": br,
+                    "canonical_root": r["canonical_root"],
+                    "updated_at": r["updated_at"],
+                }
+        return None
+
+    def delete_project(self, project_id: str) -> dict[str, Any] | None:
+        """Atomically delete all SQLite rows belonging to `project_id` inside one transaction."""
+        with self.fold_transaction(), self._connect() as conn:
+            proj = conn.execute(
+                "SELECT * FROM projects WHERE project_id=?", (project_id,)
+            ).fetchone()
+            if proj is None:
+                return None
+            session_ids = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT session_id FROM sessions WHERE project_id=?", (project_id,)
+                ).fetchall()
+            ]
+            if session_ids:
+                placeholders = ",".join("?" for _ in session_ids)
+                for table in (
+                    "antigravity_hook_state",
+                    "audit_events",
+                    "backend_usage",
+                    "rhythm_observations",
+                    "turns",
+                    "episodes",
+                ):
+                    conn.execute(
+                        f"DELETE FROM {table} WHERE session_id IN ({placeholders})",
+                        session_ids,
+                    )
+            for table in (
+                "sessions",
+                "episodes",
+                "backend_usage",
+                "rhythm_observations",
+                "pin_proposals",
+                "branch_handoffs",
+                "branch_claims",
+                "task_tracks",
+                "track_log_cursors",
+                "workspace_focus",
+            ):
+                conn.execute(f"DELETE FROM {table} WHERE project_id=?", (project_id,))
+            existing_tables = {
+                r[0]
+                for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            conn.execute("DELETE FROM audit_events WHERE session_id=? AND event_type='correction_anchor'",(project_id,))
+            for optional_table in ("correction_records","pending_user_inputs","rollover_tickets", "recovery_tokens", "fold_leases", "relay_links"):
+                if optional_table in existing_tables:
+                    conn.execute(f"DELETE FROM {optional_table} WHERE project_id=?", (project_id,))
+            conn.execute("DELETE FROM projects WHERE project_id=?", (project_id,))
+            result = dict(proj)
+            result["session_ids"] = session_ids
+            result["deleted_sessions"] = len(session_ids)
+            return result
+
+    def get_project_profile(self, project_id: str) -> str:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT profile FROM projects WHERE project_id=?", (project_id,)).fetchone()
+            if row and row["profile"] in ("engineering", "creative", "general"):
+                return str(row["profile"])
+            return "engineering"
+
+    def set_project_profile(self, project_id: str, profile: str, *, sync_sessions: bool = True) -> str:
+        clean = str(profile or "").strip().lower()
+        if clean not in ("engineering", "creative", "general"):
+            raise ValueError("Profile must be engineering, creative, or general")
+        with self.fold_transaction(), self._connect() as conn:
+            row = conn.execute("SELECT project_id FROM projects WHERE project_id=?", (project_id,)).fetchone()
+            if row is None:
+                raise ValueError(f"Unknown project: {project_id}")
+            conn.execute(
+                "UPDATE projects SET profile=?, updated_at=? WHERE project_id=?",
+                (clean, utc_now_iso(), project_id),
+            )
+            if sync_sessions:
+                conn.execute(
+                    "UPDATE sessions SET profile=? WHERE project_id=? AND is_internal_worker=0",
+                    (clean, project_id),
+                )
+        return clean
+
+    def upsert_branch_handoff(
+        self,
+        meta,
+        branch_slug: str,
+        *,
+        head_synced_up_to_episode: str | None = None,
+        head_synced_session_id: str | None = None,
+    ) -> None:
         with self._connect() as c:
-            r = c.execute("""SELECT project_id,git_branch,last_harness,last_session_id,head_commit_sha,updated_at
-                FROM branch_handoffs WHERE project_id=? AND git_branch=?""",(project_id,git_branch)).fetchone()
+            existing = c.execute(
+                "SELECT head_synced_up_to_episode, head_synced_session_id "
+                "FROM branch_handoffs WHERE project_id=? AND git_branch=?",
+                (meta.project_id, meta.git_branch),
+            ).fetchone()
+            synced_ep = (
+                head_synced_up_to_episode
+                if head_synced_up_to_episode is not None
+                else (getattr(meta, "head_synced_up_to_episode", "") or (existing["head_synced_up_to_episode"] if existing else ""))
+            )
+            synced_sid = (
+                head_synced_session_id
+                if head_synced_session_id is not None
+                else (getattr(meta, "head_synced_session_id", "") or (existing["head_synced_session_id"] if existing else ""))
+            )
+            c.execute(
+                """INSERT INTO branch_handoffs (
+                       project_id, git_branch, branch_slug, last_harness,
+                       last_session_id, head_commit_sha, updated_at,
+                       head_synced_up_to_episode, head_synced_session_id
+                   ) VALUES (?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT(project_id, git_branch) DO UPDATE SET
+                       branch_slug=excluded.branch_slug,
+                       last_harness=excluded.last_harness,
+                       last_session_id=excluded.last_session_id,
+                       head_commit_sha=excluded.head_commit_sha,
+                       updated_at=excluded.updated_at,
+                       head_synced_up_to_episode=excluded.head_synced_up_to_episode,
+                       head_synced_session_id=excluded.head_synced_session_id""",
+                (
+                    meta.project_id,
+                    meta.git_branch,
+                    branch_slug,
+                    meta.last_harness,
+                    meta.last_session_id,
+                    meta.head_commit_sha,
+                    meta.updated_at,
+                    synced_ep,
+                    synced_sid,
+                ),
+            )
+
+    def get_branch_handoff(self, project_id, git_branch):
+        with self._connect() as c:
+            r = c.execute(
+                """SELECT project_id, git_branch, last_harness, last_session_id,
+                          head_commit_sha, updated_at,
+                          head_synced_up_to_episode, head_synced_session_id
+                   FROM branch_handoffs WHERE project_id=? AND git_branch=?""",
+                (project_id, git_branch),
+            ).fetchone()
             return dict(r) if r else None
 
     def bootstrap_inventory(self, project_id):
         with self._connect() as conn:
             return bootstrap_inventory(conn, project_id)
 
+    @staticmethod
+    def harness_session_id(project_id, git_branch, source_harness, external_session_id) -> str:
+        key = json.dumps([project_id, git_branch, source_harness, external_session_id])
+        return "mc_" + hashlib.sha256(key.encode()).hexdigest()[:32]
+
     def find_or_create_harness_session(self,project_id,git_branch,source_harness,external_session_id,transcript_path=None):
-        key = json.dumps([project_id,git_branch,source_harness,external_session_id])
-        sid = "mc_"+hashlib.sha256(key.encode()).hexdigest()[:32]
+        sid = self.harness_session_id(project_id, git_branch, source_harness, external_session_id)
         with self.fold_transaction(),self._connect() as c:
             meta = self.get_session(sid)
+            if meta and meta.is_internal_worker:
+                return meta
             raw_path = str(transcript_path) if transcript_path else None
             path = raw_path.removeprefix("\\\\?\\") if raw_path else None
             prev_path = meta.transcript_path.removeprefix("\\\\?\\") if meta and meta.transcript_path else None
             if not meta:
                 self.get_or_create_session(sid)
+                project_profile = self.get_project_profile(project_id)
                 c.execute("""UPDATE sessions SET project_id=?,git_branch=?,source_harness=?,external_session_id=?,
-                    transcript_path=?,profile='engineering' WHERE session_id=?""",
-                    (project_id,git_branch,source_harness,external_session_id,path,sid))
+                    transcript_path=?,profile=? WHERE session_id=?""",
+                    (project_id,git_branch,source_harness,external_session_id,path,project_profile,sid))
             elif path and (not prev_path or os.path.normcase(path)!=os.path.normcase(prev_path)):
-                c.execute("UPDATE sessions SET transcript_path=?,transcript_offset=0,host_context_tokens=0,host_context_window=0,host_model='' WHERE session_id=?",(path,sid))
+                c.execute("UPDATE sessions SET transcript_path=?,cursor_hash='',transcript_offset=0,host_context_tokens=0,host_context_window=0,host_model='' WHERE session_id=?",(path,sid))
             else:
                 return meta
             return self.get_session(sid)
@@ -1228,6 +1701,8 @@ class SQLiteRepository:
         clear_injected_foreign: bool = False,
         nudged_epoch: int | None = None,
         nudged_episodes: int | None = None,
+        last_seen_at: str | None = None,
+        delta_cursor: dict[str, Any] | None = None,
     ) -> None:
         with self.fold_transaction(), self._connect() as c:
             cur = c.execute(
@@ -1237,7 +1712,10 @@ class SQLiteRepository:
                 compact_epoch=0, compact_offset=0, injected_epoch=-1,
                 injected_foreign_harness="", injected_foreign_updated_at="",
                 nudged_epoch=-1, nudged_episodes=-1,
+                last_seen_at="", delta_cursor_json="{}",
             )
+            state.setdefault("last_seen_at", "")
+            state.setdefault("delta_cursor_json", "{}")
             if compact_epoch is not None:
                 state["compact_epoch"] = int(compact_epoch)
             if compact_offset is not None:
@@ -1253,17 +1731,22 @@ class SQLiteRepository:
                 state["nudged_epoch"] = int(nudged_epoch)
             if nudged_episodes is not None:
                 state["nudged_episodes"] = int(nudged_episodes)
+            if last_seen_at is not None:
+                state["last_seen_at"] = str(last_seen_at)
+            if delta_cursor is not None:
+                state["delta_cursor_json"] = json.dumps(delta_cursor, ensure_ascii=False, sort_keys=True)
             c.execute(
                 """INSERT OR REPLACE INTO antigravity_hook_state
                    (session_id, compact_epoch, compact_offset, injected_epoch,
                     injected_foreign_harness, injected_foreign_updated_at,
-                    nudged_epoch, nudged_episodes, updated_at)
-                   VALUES (?,?,?,?,?,?,?,?,?)""",
+                    nudged_epoch, nudged_episodes, updated_at, last_seen_at, delta_cursor_json)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     session_id, state["compact_epoch"], state["compact_offset"],
                     state["injected_epoch"], state["injected_foreign_harness"],
                     state["injected_foreign_updated_at"], state["nudged_epoch"],
                     state["nudged_episodes"], utc_now_iso(),
+                    state["last_seen_at"], state["delta_cursor_json"],
                 ),
             )
 
@@ -1274,5 +1757,5 @@ def bootstrap_inventory(conn, project_id):
             EXISTS(SELECT 1 FROM rhythm_observations o WHERE o.session_id=s.session_id
                    AND trigger_kind='bootstrap'),
             EXISTS(SELECT 1 FROM task_tracks t WHERE t.project_id=s.project_id AND t.git_branch=s.git_branch)
-        FROM sessions s WHERE project_id=?
+        FROM sessions s WHERE project_id=? AND s.is_internal_worker=0
     """, (project_id,)).fetchall()

@@ -140,6 +140,7 @@ class OrchestrationConfig(BaseModel):
     max_open_pending_tasks: int = Field(default=300, ge=1, le=1000)
     pre_compact_timeout_seconds: float = Field(default=45.0, gt=0.0)
     pre_compact_rendezvous_seconds: float = Field(default=8.0, ge=0.0)
+    handoff_auto_inject_existing_window: bool = False
     handoff_max_tokens: int = Field(default=2200, ge=400)
     card_language: Literal["auto", "zh", "en"] = "auto"
 
@@ -178,7 +179,7 @@ class BackendConfig(BaseModel):
     provider: Literal["byok_http", "auto", "claude_cli", "codex_cli", "antigravity", "ollama"] = "byok_http"
     claude_binary: str = "claude"
     claude_lightweight_model: str = "haiku"
-    claude_primary_model: str = "sonnet"
+    claude_primary_model: str = "auto"
     codex_primary_reasoning_effort: Literal["low", "medium", "high"] | None = None
     claude_primary_effort: Literal["low", "medium", "high"] | None = None
     byok_primary_reasoning_effort: Literal["none", "low", "medium", "high"] | None = None
@@ -217,7 +218,64 @@ class StorageConfig(BaseModel):
     sqlite_path: Path = Path("./sessions/index.db")
 
 
+Mode = Literal["standard", "enhanced"]
+ModeHarness = Literal["antigravity", "claude_code", "codex"]
+Executor = Literal["subagent_inherit", "silent_cli_primary"]
+
+
+class StandardModeProfile(BaseModel):
+    budget_tier: Literal["balanced", "eco", "proxy"] = "balanced"
+    rhythm_enabled: bool = True
+    consolidation_tier: Literal["routed", "primary"] = "routed"
+
+
+class EnhancedExecutorsConfig(BaseModel):
+    antigravity: Executor = "subagent_inherit"
+    claude_code: Executor = "silent_cli_primary"
+    codex: Executor = "silent_cli_primary"
+
+
+class EnhancedModeProfile(BaseModel):
+    max_concurrent_workers: int = Field(default=2, ge=1, le=2, strict=True)
+    canon_sync: Literal["on_change", "off"] = "on_change"
+    rollover_assist: bool = True
+    smart_pre_gate: bool = True
+    executors: EnhancedExecutorsConfig = Field(default_factory=EnhancedExecutorsConfig)
+
+    @field_validator("canon_sync", mode="before")
+    @classmethod
+    def yaml_off(cls, value):
+        return "off" if value is False else value
+
+
+class ModesConfig(BaseModel):
+    active: Mode = "standard"
+    per_harness: dict[ModeHarness, Mode] = Field(default_factory=dict)
+    per_project_harness: dict[str, Mode] = Field(default_factory=dict)
+    standard: StandardModeProfile = Field(default_factory=StandardModeProfile)
+    enhanced: EnhancedModeProfile = Field(default_factory=EnhancedModeProfile)
+
+    @field_validator("per_project_harness")
+    @classmethod
+    def validate_project_keys(cls, entries):
+        for key in entries:
+            project, _, host = key.rpartition("::")
+            if not project.strip() or host not in EnhancedExecutorsConfig.model_fields:
+                raise ValueError("Expected project_id::harness")
+        return entries
+
+
+class HandoffConfig(BaseModel):
+    on_downgrade: Literal["drain", "cancel"] = "drain"
+    stale_head_policy: Literal["auto_augment", "prompt_sync"] = "auto_augment"
+    accept_cross_mode_tickets: bool = True
+    preload_canon_hash_in_standard: bool = True
+    auto_delta_return: bool = True
+
+
 class AppConfig(BaseModel):
+    modes: ModesConfig = Field(default_factory=ModesConfig)
+    handoff: HandoffConfig = Field(default_factory=HandoffConfig)
     model_config = ConfigDict(extra="ignore")
 
     server: ServerConfig = Field(default_factory=ServerConfig)
@@ -241,6 +299,7 @@ def build_memcard_default_config(*, memcard_home: Path | None = None) -> AppConf
     home = (memcard_home or get_memcard_home()).resolve()
     return AppConfig(
         backend=BackendConfig(provider="auto", neutral_cwd=home / "tmp" / "neutral_cwd",
+                              timeout_lightweight_seconds=35.0,
                               timeout_primary_seconds=120.0),
         orchestration=OrchestrationConfig(
             gatekeeper_mode="semantic_llm",

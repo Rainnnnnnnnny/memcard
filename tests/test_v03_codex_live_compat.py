@@ -103,7 +103,8 @@ async def test_codex_cli_backend_isolation_flags_and_fallback(tmp_path: Path) ->
 async def test_same_session_resume_skips_duplicate_injection_but_compact_and_handoff_inject(tmp_path: Path) -> None:
     class FakeBackend:
         async def complete_json(self, messages, tier, **kwargs):
-            if tier == "lightweight":
+            props = (kwargs.get("json_schema") or {}).get("properties") or {}
+            if "should_fold" in props or (not props and tier == "lightweight"):
                 return BackendJSONResult({"is_close": True, "should_fold": True}, "fake", "mock")
             return BackendJSONResult(
                 {

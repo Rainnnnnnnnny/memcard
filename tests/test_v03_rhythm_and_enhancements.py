@@ -48,7 +48,11 @@ def test_wake_policy_balanced_default_vs_eco_silent_and_break_ice(tmp_path):
 def test_state_snapshot_five_open_tasks_cap_and_markdown_checkbox_hot_reload(tmp_path):
     l=FileLedger(tmp_path)
     assert l.save_state_snapshot("s","a"*600)=="a"*400
-    l.save_pending_tasks("s",[f"t{i}" for i in range(301)])
+    import pytest
+    l.save_pending_tasks("s",[f"t{i}" for i in range(300)])
+    with pytest.raises(ValueError, match="300.*301"):
+        l.save_pending_tasks("s",[f"other{i}" for i in range(301)])
+    assert l.load_pending_tasks("s")[0].text == "t0"
     p=l.session_dir("s")/"state_snapshot.md"
     text=p.read_text(encoding="utf8")
     assert text.count("[ ]")==300 and "a"*400 in text
@@ -101,7 +105,9 @@ async def test_engine_semantic_wake_and_unfold_feedback(tmp_path):
             self.prompts=[]
         async def complete_json(self,messages,tier,**kw):
             self.prompts.append(messages[0]["content"])
-            data={"is_close":False} if tier=="lightweight" else {"topic":"demo"}
+            props = (kw.get("json_schema") or {}).get("properties") or {}
+            is_gate = "should_fold" in props or (not props and tier=="lightweight")
+            data={"is_close":False} if is_gate else {"topic":"demo"}
             return BackendJSONResult(data,"mock","stub")
         async def aclose(self):
             pass

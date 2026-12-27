@@ -62,7 +62,7 @@ jobs:
           memcard version
 
       - name: Verify 6 locked compatibility gates
-        run: pytest -q tests/test_v03_stage26_diagnostics_and_repair.py tests/test_v03_stage241_live_ux_and_search.py -k "test_compatibility_gates or test_cli_contract or test_codex_window_and_rewind or test_install_roundtrip or test_codex_stop_to_search_without_git"
+        run: pytest -q tests/test_v03_stage26_diagnostics_and_repair.py tests/test_v03_stage241_live_ux_and_search.py tests/test_v04_global_canon.py -k "test_compatibility_gates or test_cli_contract or test_codex_window_and_rewind or test_install_roundtrip or test_codex_stop_to_search_without_git or test_direction2_all_six_locked_compatibility_gates_and_build_id"
 
       - name: Run full offline test suite
         run: pytest -q

@@ -2,9 +2,10 @@
 
 CRITICAL LOCKED INVARIANT — Command-Hash Lock:
 The hook command strings written to `~/.codex/hooks.json` MUST remain permanently fixed as:
-  - SessionStart: "memcard hook codex session-start"
-  - PreCompact:   "memcard hook codex pre-compact"
-  - Stop:         "memcard hook codex stop"
+  - SessionStart:     "memcard hook codex session-start"
+  - UserPromptSubmit: "memcard hook codex user-prompt-submit"
+  - PreCompact:       "memcard hook codex pre-compact"
+  - Stop:             "memcard hook codex stop"
 NEVER embed version numbers, absolute paths, or changing flags in these strings, otherwise
 every MemCard upgrade invalidates Codex's hook command hash and forces users to re-trust `/hooks`.
 """
@@ -21,6 +22,7 @@ from episodic_ctx.harnesses.base import parse_log,hook_config,update_files,load_
 
 CODEX_HOOK_COMMANDS: dict[str, str] = {
     "SessionStart": "memcard hook codex session-start",
+    "UserPromptSubmit": "memcard hook codex user-prompt-submit",
     "PreCompact": "memcard hook codex pre-compact",
     "Stop": "memcard hook codex stop",
 }

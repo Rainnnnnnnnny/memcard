@@ -20,6 +20,7 @@ from episodic_ctx.harnesses.base import parse_log,hook_config,update_files,load_
 
 CLAUDE_HOOK_COMMANDS: dict[str, str] = {
     "SessionStart": "memcard hook claude session-start",
+    "UserPromptSubmit": "memcard hook claude user-prompt-submit",
     "PreCompact": "memcard hook claude pre-compact",
     "Stop": "memcard hook claude stop",
 }

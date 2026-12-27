@@ -8,12 +8,36 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from episodic_ctx.models import HarnessKind, Turn
+from episodic_ctx.models import HarnessKind, Turn, extract_text_content
 
 MEMCARD_CONTEXT_START = "<!-- MEMCARD_CONTEXT_START -->"
 MEMCARD_CONTEXT_END = "<!-- MEMCARD_CONTEXT_END -->"
 
 _LEADING_SPACE = re.compile(r"\s*")
+
+
+def infer_model_context_window(model: str, *, harness: str | None = None) -> int:
+    name = model.lower()
+    if "gemini" in name:
+        if harness == "antigravity" and "1m" not in name:
+            return 512_000
+        return 1_000_000
+    if "claude" in name and "1m" in name:
+        return 1_000_000
+    if "claude" in name or name.startswith(("o1", "o3", "o4")):
+        return 200_000
+    if any(token in name for token in ("gpt-5", "gpt-6", "codex")):
+        return 272_000
+    return 0
+
+
+def resolve_context_window(meter, default: int) -> tuple[int, str]:
+    """Use the same session's telemetry and fallback order for display and emergency folds."""
+    captured = meter.get("host_context_window", 0)
+    if type(captured) is int and 4096 <= captured <= 10_000_000:
+        return captured, "captured"
+    inferred = infer_model_context_window(meter.get("host_model", ""), harness=meter.get("source_harness"))
+    return (inferred, "model_inferred") if inferred else (default, "config")
 
 
 def strip_memcard_context(text: str) -> str:
@@ -107,6 +131,17 @@ def ag_compaction(event):
         for call in event.get("tool_calls") or [])
 
 
+def cursor_hash(path, offset):
+    """Fingerprint only bytes already consumed, including for logs shorter than 512B."""
+    import hashlib
+    if not offset or not path.is_file():
+        return ""
+    with path.open("rb") as stream:
+        head = stream.read(min(offset,512))
+        stream.seek(max(0,offset-512))
+        return hashlib.sha256(head + stream.read(min(offset,512))).hexdigest()
+
+
 def parse_log(path,sid,offset,turn_id,factor, *, snapshot=None):
     from io import BytesIO
     import json
@@ -191,7 +226,7 @@ def parse_log(path,sid,offset,turn_id,factor, *, snapshot=None):
             if ag_kind in ("system_message", "error_message"):
                 continue
             if ag_kind == "generic":
-                if not (user or assistant or tools) or not event.keys() & {"content","error","exit_code"}:
+                if not event.keys() & {"content", "error", "exit_code"} or (offset == 0 and not (user or assistant or tools)):
                     continue
                 event = dict(event, type="tool_result")
             if kind == "token_usage_record":
@@ -264,13 +299,14 @@ def parse_log(path,sid,offset,turn_id,factor, *, snapshot=None):
             if actions:
                 tools.extend(actions)
                 for action in actions:
-                    call_id = action.get("id") or action.get("call_id") or action.get("tool_use_id")
-                    if action["type"] in ("tool_result","function_call_output","custom_tool_call_output"):
-                        raw.append(dict(role="tool",tool_call_id=call_id,original=action,
-                                        content=action.get("output",action.get("content",""))))
+                    is_result = action["type"] in ("tool_result", "function_call_output", "custom_tool_call_output")
+                    call_id = action_correlation_id(action, is_result=is_result)
+                    if is_result:
+                        raw.append(dict(role="tool", tool_call_id=call_id, original=action,
+                                        content=action.get("output", action.get("content", ""))))
                     else:
-                        fn = dict(name=action.get("name","tool"),arguments=action.get("arguments",action.get("input")))
-                        raw.append(dict(role="assistant",tool_calls=[dict(id=call_id,function=fn)],original=action))
+                        fn = dict(name=action.get("name", "tool"), arguments=action.get("arguments", action.get("input")))
+                        raw.append(dict(role="assistant", tool_calls=[dict(id=call_id, function=fn)], original=action))
     # Antigravity needs immediate recovery even when token accounting
     # must rewind an incomplete user turn and replay it later.
     observed_compact_offset = compact_offset
@@ -284,6 +320,238 @@ def parse_log(path,sid,offset,turn_id,factor, *, snapshot=None):
         finish()
     return IncrementalParseResult(turns, cursor, compact, warnings, total, delta, compact_offset,
                                   context_tokens, truncated, observed_compact_offset, window, model)
+
+
+def _clean_id(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def action_correlation_id(
+    action: dict[str, Any],
+    *,
+    is_result: bool,
+    harness: str | None = None,
+) -> str | None:
+    """Extract the tool call correlation ID distinct from an event's own ID per harness.
+
+    - Codex (`function_call*` / `custom_tool_call*`): `call_id` (NOT event `id`).
+    - Claude (`tool_use` / `tool_result`): `tool_use.id` <-> `tool_result.tool_use_id` (NOT `tool_result.id`).
+    - Antigravity (`PLANNER_RESPONSE.tool_calls` / `GENERIC`): `call_id` / `tool_call_id` / `tool_use_id`
+      (and call `id` on calls, never step/event `id` on `GENERIC` results).
+    """
+    action_type = str(action.get("type") or "").lower()
+    host = (harness or "").lower()
+    is_codex = host == "codex" or action_type in (
+        "function_call",
+        "function_call_output",
+        "custom_tool_call",
+        "custom_tool_call_output",
+    )
+    if is_codex:
+        return _clean_id(action.get("call_id") or action.get("tool_call_id") or action.get("tool_use_id"))
+    if is_result:
+        return _clean_id(action.get("tool_use_id") or action.get("tool_call_id") or action.get("call_id"))
+    return _clean_id(action.get("call_id") or action.get("tool_call_id") or action.get("id"))
+
+
+def _analyze_turn_tools(turn: Turn, *, harness: str | None = None) -> dict[str, Any]:
+    """Scan `turn.raw_messages` in order and compute pending/paired tool-call state."""
+    pending_ids: dict[str, int] = {}
+    pending_id_order: list[str] = []
+    pending_anonymous = 0
+    all_call_ids: set[str] = set()
+    all_result_ids: set[str] = set()
+    has_tool_result_event = False
+    last_call_idx = -1
+    last_closing_assistant_text_idx = -1
+
+    def record_call(cid: str | None, idx: int) -> None:
+        nonlocal pending_anonymous, last_call_idx
+        last_call_idx = idx
+        if cid:
+            all_call_ids.add(cid)
+            pending_ids[cid] = pending_ids.get(cid, 0) + 1
+            pending_id_order.append(cid)
+        else:
+            pending_anonymous += 1
+
+    def record_result(rid: str | None) -> None:
+        nonlocal pending_anonymous, has_tool_result_event
+        has_tool_result_event = True
+        if rid:
+            all_result_ids.add(rid)
+            if pending_ids.get(rid, 0) > 0:
+                pending_ids[rid] -= 1
+                if pending_ids[rid] == 0:
+                    del pending_ids[rid]
+            elif pending_anonymous > 0:
+                pending_anonymous -= 1
+        else:
+            if pending_anonymous > 0:
+                pending_anonymous -= 1
+            else:
+                while pending_id_order:
+                    candidate = pending_id_order.pop(0)
+                    if pending_ids.get(candidate, 0) > 0:
+                        pending_ids[candidate] -= 1
+                        if pending_ids[candidate] == 0:
+                            del pending_ids[candidate]
+                        break
+
+    for idx, msg in enumerate(turn.raw_messages or []):
+        if not isinstance(msg, dict):
+            continue
+        role = str(msg.get("role") or "").lower()
+        mtype = str(msg.get("type") or "").lower()
+        orig = msg.get("original") if isinstance(msg.get("original"), dict) else None
+
+        if mtype in ("tool_use", "function_call", "custom_tool_call"):
+            record_call(action_correlation_id(msg, is_result=False, harness=harness), idx)
+            continue
+        if mtype in ("tool_result", "function_call_output", "custom_tool_call_output"):
+            record_result(action_correlation_id(msg, is_result=True, harness=harness))
+            continue
+
+        if role == "tool":
+            if orig is not None:
+                rid = action_correlation_id(orig, is_result=True, harness=harness)
+                if rid is None:
+                    fallback = _clean_id(msg.get("tool_call_id") or msg.get("call_id") or msg.get("tool_use_id"))
+                    # Legacy parse_log copied event `id` into `tool_call_id`; do not confuse event own ID with call ID.
+                    if fallback and fallback != _clean_id(orig.get("id")):
+                        rid = fallback
+            else:
+                rid = _clean_id(msg.get("tool_call_id") or msg.get("call_id") or msg.get("tool_use_id"))
+            record_result(rid)
+            continue
+
+        tool_calls = msg.get("tool_calls")
+        if role == "assistant" and isinstance(tool_calls, list) and tool_calls:
+            for tc in tool_calls:
+                if not isinstance(tc, dict):
+                    continue
+                if orig is not None and len(tool_calls) == 1:
+                    cid = action_correlation_id(orig, is_result=False, harness=harness)
+                else:
+                    cid = _clean_id(tc.get("call_id") or tc.get("tool_call_id") or tc.get("id"))
+                record_call(cid, idx)
+            continue
+
+        content = msg.get("content")
+        if isinstance(content, list):
+            saw_call_in_msg = False
+            saw_text_after_call = False
+            for block in content:
+                if not isinstance(block, dict):
+                    if isinstance(block, str) and block.strip() and role == "assistant":
+                        saw_text_after_call = True
+                    continue
+                btype = str(block.get("type") or "").lower()
+                if btype in ("tool_use", "function_call", "custom_tool_call"):
+                    record_call(action_correlation_id(block, is_result=False, harness=harness), idx)
+                    saw_call_in_msg = True
+                    saw_text_after_call = False
+                elif btype in ("tool_result", "function_call_output", "custom_tool_call_output"):
+                    record_result(action_correlation_id(block, is_result=True, harness=harness))
+                elif btype == "text" and isinstance(block.get("text"), str) and block["text"].strip():
+                    if role == "assistant":
+                        saw_text_after_call = True
+            if role == "assistant" and not saw_call_in_msg and saw_text_after_call:
+                last_closing_assistant_text_idx = idx
+            continue
+
+        if role == "assistant" and extract_text_content(content).strip():
+            last_closing_assistant_text_idx = idx
+
+    return {
+        "pending_ids": pending_ids,
+        "pending_anonymous": pending_anonymous,
+        "all_call_ids": all_call_ids,
+        "all_result_ids": all_result_ids,
+        "has_tool_result_event": has_tool_result_event,
+        "last_call_idx": last_call_idx,
+        "last_closing_assistant_text_idx": last_closing_assistant_text_idx,
+    }
+
+
+def extract_turn_tool_call_ids(turn: Turn, *, harness: str | None = None) -> set[str]:
+    """Return all outgoing tool correlation IDs recorded in `turn.raw_messages`."""
+    return set(_analyze_turn_tools(turn, harness=harness)["all_call_ids"])
+
+
+def extract_turn_pending_tool_call_ids(turn: Turn, *, harness: str | None = None) -> set[str]:
+    """Return outgoing tool correlation IDs in `turn.raw_messages` that are still unpaired."""
+    return set(_analyze_turn_tools(turn, harness=harness)["pending_ids"].keys())
+
+
+def extract_turn_tool_result_ids(turn: Turn, *, harness: str | None = None) -> set[str]:
+    """Return all incoming tool-result correlation IDs recorded in `turn.raw_messages`."""
+    return set(_analyze_turn_tools(turn, harness=harness)["all_result_ids"])
+
+
+def is_turn_closed(turn: Turn, *, harness: str | None = None) -> bool:
+    """Return True iff `turn` is safely closed (non-empty prose & no dangling unpaired tool calls)."""
+    info = _analyze_turn_tools(turn, harness=harness)
+    has_pending_ids = bool(info["pending_ids"])
+    has_pending_anon = info["pending_anonymous"] > 0
+    has_pending = has_pending_ids or has_pending_anon
+    has_closing_text_after_calls = info["last_closing_assistant_text_idx"] > info["last_call_idx"]
+    host = (harness or "").lower() or None
+
+    if turn.source_kind == "late_continuation":
+        if not has_pending:
+            return bool(turn.assistant_content.strip() or info["has_tool_result_event"])
+        return host == "antigravity" and has_closing_text_after_calls
+
+    if not turn.assistant_content.strip():
+        return False
+
+    if not has_pending:
+        return True
+
+    if not has_closing_text_after_calls:
+        return False
+
+    if host == "antigravity":
+        return True
+    if host in ("claude_code", "codex"):
+        return False
+    return not has_pending_ids
+
+
+def select_safe_prefix(turns: list[Turn], *, harness: str | None = None) -> list[Turn]:
+    """Scan sequentially from active start and return the maximal contiguous closed prefix."""
+    safe: list[Turn] = []
+    for turn in turns:
+        if not is_turn_closed(turn, harness=harness):
+            break
+        safe.append(turn)
+    return safe
+
+
+def _is_legacy_nameless_tool_stub_turn(turn: Turn) -> bool:
+    """Identify legacy synthetic `{"type": "tool_use", "input": ...}` test stubs with prose already present."""
+    if not turn.assistant_content.strip() or not turn.raw_messages:
+        return False
+    saw_stub = False
+    for msg in turn.raw_messages:
+        if not isinstance(msg, dict):
+            continue
+        tool_calls = msg.get("tool_calls")
+        if not tool_calls:
+            continue
+        orig = msg.get("original")
+        if not isinstance(orig, dict):
+            return False
+        if (orig.get("type") == "tool_use"
+                and not orig.get("id") and not orig.get("call_id") and not orig.get("name")):
+            saw_stub = True
+        else:
+            return False
+    return saw_stub
 
 
 def update_files(harness,files,install,dry_run):
@@ -340,6 +608,8 @@ def hook_config(path,commands,install,http_url=None,token=None):
                 entry["timeout"] = 60
             elif event=="SessionStart":
                 entry["timeout"] = 15
+            elif event=="UserPromptSubmit":
+                entry["timeout"] = 5
             groups.append({"hooks":[entry]})
         if groups:
             hooks[event] = groups

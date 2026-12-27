@@ -9,9 +9,9 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from episodic_ctx.consolidator.validator import IntegrityReport, IntegrityValidator
+from episodic_ctx.consolidator.validator import HARD_INTEGRITY_ISSUES, IntegrityReport, IntegrityValidator
 
-from episodic_ctx.consolidator.prompts import build_consolidator_messages
+from episodic_ctx.consolidator.prompts import build_consolidator_messages, extract_decision_signals
 from episodic_ctx.consolidator.router import ConsolidationRouter, RoutingDecision
 from episodic_ctx.llm.client import OpenAICompatClient
 from episodic_ctx.models import EpisodeCard, EpisodeSlots, GateDecision, Turn, utc_now_iso
@@ -22,6 +22,7 @@ class _Envelope(BaseModel):
     episode: EpisodeSlots
     state_snapshot: str | None = None
     pending_tasks: list[str] | None = None
+    corrections: list[dict] | None = None
 
 
 @dataclass(frozen=True)
@@ -32,6 +33,7 @@ class ConsolidationOutcome:
     integrity_report: IntegrityReport | None = None
     escalated: bool = False
     pending_tasks: list[str] | None = None
+    corrections: list[dict] | None = None
 
 
 class ConsolidationSchemaError(RuntimeError):
@@ -101,6 +103,8 @@ class SinglePassConsolidator:
         topic_hint: str | None = None, invalidation_cue: str | None = None,
         previous_state_snapshot: str | None = None, enable_state_snapshot: bool = False,
         profile_instruction: str | None = None,
+        enhanced: bool = False,
+        host_model: str | None = None,
     ) -> ConsolidationOutcome:
         if not turns:
             raise ValueError("Cannot consolidate an empty list of turns")
@@ -113,7 +117,11 @@ class SinglePassConsolidator:
                 "recursive secondary summarization is forbidden."
             )
 
-        routing = self.router.route(turns, decision)
+        routing = (
+            self.router.route(turns, decision, force_primary=True)
+            if enhanced
+            else self.router.route(turns, decision)
+        )
         cfg = self.router.orchestration
         if cfg.gatekeeper_mode == "semantic_llm":
             profile_instruction = (profile_instruction or "") + (
@@ -122,6 +130,12 @@ class SinglePassConsolidator:
                 "区分当时观察和后续修复，保留有效的历史事实，不能用最终状态覆盖故障经过。"
                 "如需输出快照，只写最新生效状态，未验证的推测不能写成事实。"
             )
+        signals = extract_decision_signals(turns) if enhanced else None
+        complex_primary = (
+            ConsolidationRouter.count_revision_turns(turns) >= 2
+            or decision.draft_invalidated
+            or len(turns) >= 8
+        )
         feedback = None
         report = None
         while True:
@@ -130,18 +144,25 @@ class SinglePassConsolidator:
                 previous_state_snapshot=previous_state_snapshot, enable_state_snapshot=enable_state_snapshot,
                 integrity_feedback=feedback, profile_instruction=profile_instruction,
                 card_language=cfg.card_language,
+                decision_signals=signals,
             )
             schema = (schemas.CONSOLIDATOR_ENVELOPE_JSON_SCHEMA if enable_state_snapshot
                       else schemas.CONSOLIDATOR_CARD_JSON_SCHEMA)
-            result = await self.backend.complete_json(messages, tier=routing.tier, json_schema=schema)
+            call_kwargs: dict[str, object] = {"tier": routing.tier, "json_schema": schema}
+            if enhanced and routing.tier == "primary" and (complex_primary or feedback is not None):
+                call_kwargs["effort_override"] = "medium"
+            if routing.tier == "primary" and host_model:
+                call_kwargs["model_override"] = host_model
+            result = await self.backend.complete_json(messages, **call_kwargs)
             if self.usage_recorder:
                 role = "refold" if decision.reason == "explicit refold" else "consolidator"
                 self.usage_recorder(session_id, role, routing.tier, result)
             raw_json = result.data
-            snapshot = pending = None
+            snapshot = pending = corrections = None
             try:
                 if "episode" in raw_json:
                     envelope = _Envelope.model_validate(raw_json)
+                    corrections = envelope.corrections
                     pending = envelope.pending_tasks
                     slots, snapshot = envelope.episode, envelope.state_snapshot
                 else:
@@ -152,10 +173,20 @@ class SinglePassConsolidator:
                 ) from exc
             if cfg.enable_integrity_validator:
                 report = IntegrityValidator().validate(slots, turns, decision)
-            if not (report and report.severe and routing.tier == "lightweight" and cfg.integrity_auto_escalate_primary):
-                break
-            feedback = report.issues
-            routing = RoutingDecision("primary", self.router.models.primary, "integrity: " + ", ".join(feedback))
+            if report and report.severe and routing.tier == "lightweight" and cfg.integrity_auto_escalate_primary:
+                feedback = report.issues
+                routing = RoutingDecision("primary", self.router.models.primary, "integrity: " + ", ".join(feedback))
+                continue
+            if (
+                report
+                and enhanced
+                and feedback is None
+                and cfg.integrity_auto_escalate_primary
+                and any(issue in HARD_INTEGRITY_ISSUES for issue in report.issues)
+            ):
+                feedback = report.issues
+                continue
+            break
 
         start_turn = turns[0].turn_id
         end_turn = turns[-1].turn_id
@@ -174,4 +205,4 @@ class SinglePassConsolidator:
             user_verified=False,
             created_at=utc_now_iso(),
         )
-        return ConsolidationOutcome(card, routing, snapshot, report, feedback is not None, pending)
+        return ConsolidationOutcome(card.priced(), routing, snapshot, report, feedback is not None, pending, corrections)

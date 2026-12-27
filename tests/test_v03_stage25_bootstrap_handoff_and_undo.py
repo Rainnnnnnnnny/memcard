@@ -190,8 +190,11 @@ async def test_old_and_new_antigravity_windows(env,new_window):
     await commit_card_direct(e,m,dict(cwd=p["cwd"],source_harness="codex",topic="update",
                              confirmed=["yes"],state_snapshot="head",pending_tasks=["verify"]))
     before=m.load_handoff_meta(s)
-    assert "HANDOFF from codex → antigravity" in await pre()
-    assert not await pre()
+    assert not await pre()  # D2=B: existing window only sees the panel update.
+    if not new_window:
+        e.config.orchestration.handoff_auto_inject_existing_window = True
+        assert "HANDOFF from codex → antigravity" in await pre()
+        assert not await pre()
     if new_window:
         p["external_session_id"]="new"
         assert "HANDOFF from codex → antigravity" in await pre()
@@ -382,6 +385,7 @@ async def test_all_locked_contracts(tmp_path,monkeypatch):
     check_hook()
     await previous.test_existing_8_and_11_mcp_tools_and_doctor_6_checks_remain_locked(tmp_path,monkeypatch)
     assert CODEX_HOOK_COMMANDS=={"SessionStart":"memcard hook codex session-start",
+                                "UserPromptSubmit":"memcard hook codex user-prompt-submit",
                                 "PreCompact":"memcard hook codex pre-compact","Stop":"memcard hook codex stop"}
     html=UI_PANEL_PATH.read_text("utf8")
     assert html.count("window.setInterval(")==1
@@ -546,6 +550,7 @@ async def test_review_track_claim_after_discovery(env, tmp_path):
 async def test_review_actual_rendered_handoff_dedup(env, monkeypatch):
     e, m, c, p = env
     s = m.init_project(p["cwd"])
+    e.config.orchestration.handoff_auto_inject_existing_window = True
     m.save_branch_state(s, head_text="old")
     m.update_handoff_meta(s, last_harness="codex", last_session_id="one")
     def during_git(*args):

@@ -32,22 +32,21 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8787
 PORT_SCAN_END = 8799
 TOKEN_HEADER = "X-MemCard-Token"
+MCP_BUILD_HEADER = "X-MemCard-Mcp-Build"
 
 
 def compute_code_build_id() -> str:
+    """Hash the complete package, including the compatibility-critical paths.
+
+    These include "config.py", "modes.py", storage/global_canon.py,
+    storage/global_hub.py, storage/prefix_commit.py, storage/rollover.py,
+    storage/fold_lease.py and consolidator/error_stub.py. Discovery is recursive.
+    """
     root = Path(__file__).resolve().parents[1]
     digest = hashlib.sha256(__version__.encode())
-    for name in ("proxy/server.py", "mcp_server/server.py", "daemon/routes_ui.py",
-                 "daemon/routes_hooks.py", "ui/panel.html", "__init__.py", "mcp_server/app_bridge.py",
-                 "daemon/lifecycle.py", "harnesses/base.py", "storage/sqlite_repo.py", "storage/file_ledger.py",
-                 "onboarding/bootstrap.py", "rhythm/estimator.py", "builder/handoff_renderer.py",
-                 "diagnostics/__init__.py", "diagnostics/self_check.py", "diagnostics/repair.py",
-                 "harnesses/codex.py", "harnesses/claude_code.py", "harnesses/antigravity.py"):
-        try:
-            stat = (root / name).stat()
-            digest.update(f"{name}:{stat.st_mtime_ns}:{stat.st_size}".encode())
-        except OSError:
-            digest.update(f"{name}:missing".encode())
+    for path in sorted([*root.rglob("*.py"), root/"ui/panel.html"]):
+        digest.update(path.relative_to(root).as_posix().encode())
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
     return digest.hexdigest()[:12]
 
 
@@ -136,6 +135,82 @@ def spawn_detached_daemon(home: Path, *, popen=subprocess.Popen) -> subprocess.P
     return spawn(home, popen=popen)
 
 
+def spawn_detached_restart(home: Path, *, popen=subprocess.Popen) -> subprocess.Popen:
+    """Spawn a detached helper process to safely stop and restart the standalone daemon."""
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("ANTIGRAVITY_")}
+    env["MEMCARD_HOME"] = str(Path(home).resolve())
+    env.pop("MEMCARD_TASK_TRACK", None)
+    argv = [sys.executable, "-m", "episodic_ctx.daemon.lifecycle", "restart"]
+    options: dict[str, object] = dict(
+        env=env,
+        close_fds=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if os.name != "nt":
+        return popen(argv, start_new_session=True, **options)
+    exe = Path(sys.executable)
+    sibling = exe.with_name("pythonw.exe")
+    if exe.name.lower() == "python.exe" and sibling.is_file():
+        argv[0] = str(sibling)
+    if hasattr(subprocess, "STARTUPINFO"):
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = subprocess.SW_HIDE
+        options["startupinfo"] = startup
+    flags = (
+        getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    )
+    breakaway = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x01000000)
+    try:
+        return popen(argv, creationflags=flags | breakaway, **options)
+    except OSError:
+        return popen(argv, creationflags=flags, **options)
+
+
+@contextmanager
+def _restart_lease(home: Path):
+    with (home / "daemon.restart.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+        else:
+            yield True
+
+
+def restart_daemon_cli(home: Path | None = None, *, settle_seconds: float = 0.15) -> int:
+    """Stop any live daemon for `home` and bring up a fresh verified daemon."""
+    for stream in ("stdout", "stderr"):
+        if getattr(sys, stream) is None:
+            setattr(sys, stream, open(os.devnull, "w", encoding="utf-8"))
+    target = (home or get_memcard_home()).resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    with _restart_lease(target) as acquired:
+        if not acquired:
+            return 0
+        if settle_seconds > 0:
+            time.sleep(settle_seconds)
+        from episodic_ctx.diagnostics.repair import start_verified
+        try:
+            if live_state(target):
+                start_verified(target, restart=True, force=True)
+            else:
+                if not ensure_daemon_running(memcard_home=target, timeout_seconds=6.0):
+                    return 1
+        except Exception:
+            return 1
+    return 0
+
+
 def ensure_daemon_running(*, timeout_seconds: float = 3.0, memcard_home: Path | None = None) -> DaemonState | None:
     """Return live DaemonState, spawning a detached local daemon if not running.
 
@@ -207,7 +282,7 @@ def companion_config(home=None):
     if config_path.exists():
         import yaml
         for name,data in (yaml.safe_load(config_path.read_text(encoding="utf8")) or {}).items():
-            if name in ("backend","orchestration","daemon","models"):
+            if name in ("backend","orchestration","daemon","models","modes","handoff"):
                 obj = getattr(cfg,name)
                 setattr(cfg,name,type(obj).model_validate({**obj.model_dump(),**data}))
     return cfg
@@ -240,7 +315,7 @@ def serve():
         state = DaemonState(os.getpid(),DEFAULT_HOST,port,token_path.read_text(encoding="utf8").strip())
         engine.ui_url = f"{state.base_url}/ui"
         app = create_app(cfg,engine=engine,scope_manager=manager,local_token=state.token)
-        server = uvicorn.Server(uvicorn.Config(app,host=DEFAULT_HOST,port=port,access_log=False))
+        server = uvicorn.Server(uvicorn.Config(app,host=DEFAULT_HOST,port=port,access_log=False,timeout_graceful_shutdown=3))
 
         async def shutdown(request: Request):
             if request.headers.get(TOKEN_HEADER)!=state.token:
@@ -252,8 +327,14 @@ def serve():
         try:
             server.run()
         finally:
+            try:
+                engine.repo.close()
+            except Exception:
+                pass
             daemon_state_path().unlink(missing_ok=True)
 
 
 if __name__=="__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "restart":
+        raise SystemExit(restart_daemon_cli())
     serve()

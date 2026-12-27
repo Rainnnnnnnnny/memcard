@@ -82,7 +82,9 @@ def test_install_idempotent_backups_codex_command_hash_lock_and_uninstall(tmp_pa
 async def test_e2e_claude_to_codex_same_branch_handoff_precompact_and_branch_isolation(tmp_path):
     class Backend:
         async def complete_json(self,messages,tier,**kwargs):
-            data={"is_close":True} if tier=="lightweight" else dict(episode=dict(topic="auth",constraints=["keep API"],
+            props = (kwargs.get("json_schema") or {}).get("properties") or {}
+            is_gate = "should_fold" in props or (not props and tier=="lightweight")
+            data={"is_close":True} if is_gate else dict(episode=dict(topic="auth",constraints=["keep API"],
                 rejected=["discard v1"]),state_snapshot="auth ready",pending_tasks=["test auth","review auth"])
             return BackendJSONResult(data,"fake","mock")
         async def aclose(self):

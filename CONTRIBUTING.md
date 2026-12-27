@@ -45,7 +45,7 @@ Every pull request must preserve MemCard's **6 locked compatibility gates** (enf
 3. **Zero-CDN Safe `panel.html`**: `src/episodic_ctx/ui/panel.html` must remain a single offline HTML file containing **zero** occurrences of `innerHTML`, `http://`, `https://`, `prompt(`, `.classList`, or `.setAttribute(`, and strictly **one** `window.setInterval(pollOverview,5000)` polling loop. All dynamic rendering (including `<mark>` search highlighting) must use pure DOM APIs.
 4. **Fast Stdlib-Only Hook Entry**: Top-level imports in `src/episodic_ctx/hook_entry.py` must remain **100% Python standard library** so host hook invocations incur zero Typer/Pydantic/FastAPI startup latency.
 5. **Zero `await` Inside Transactions**: No `await` expression is allowed inside any `fold_transaction()` or `.transaction()` block (prevents SQLite write-lock stalls under concurrent async requests).
-6. **Immutable `CODEX_HOOK_COMMANDS`**: The three registered Codex CLI hook commands in `CODEX_HOOK_COMMANDS` must never be altered (preserves existing user `/hooks` trust approvals).
+6. **Immutable `CODEX_HOOK_COMMANDS`**: The four registered Codex CLI hook commands in `CODEX_HOOK_COMMANDS` (`SessionStart`, `UserPromptSubmit`, `PreCompact`, `Stop`) must never be altered (preserves existing user `/hooks` trust approvals).
 
 Run the dedicated gate checks locally:
 

@@ -44,6 +44,8 @@ class LegacyClientBackendAdapter(LLMBackend):
         temperature: float = 0.0,
         max_tokens: int | None = None,
         timeout_seconds: float | None = None,
+        effort_override: str | None = None,
+        model_override: str | None = None,
     ) -> BackendJSONResult:
         endpoint = self._endpoint_for(tier)
         started = time.perf_counter()
@@ -110,6 +112,8 @@ class ByokHttpBackend(LLMBackend):
         temperature: float = 0.0,
         max_tokens: int | None = None,
         timeout_seconds: float | None = None,
+        effort_override: str | None = None,
+        model_override: str | None = None,
     ) -> BackendJSONResult:
         from urllib.parse import urlsplit
         from episodic_ctx.llm.backends.base import BackendError, completion_result

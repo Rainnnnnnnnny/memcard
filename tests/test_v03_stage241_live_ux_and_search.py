@@ -159,7 +159,9 @@ async def test_window_priority_reset_and_rhythm(env):
     m.repo.update_session_host_tokens(sid,host_model="gemini-x",context_tokens=120000)
     x = context()
     assert x["context_window_source"] == "model_inferred" and x["context_usage_pct"] == 12
-    assert x["rhythm_fold_recommended"]
+    assert not x["rhythm_fold_recommended"]  # Turn-1 aligns with Hook's 2-turn floor
+    m.repo.append_turn(sid,"next","ok")
+    assert context()["rhythm_fold_recommended"]
     m.repo.update_session_host_tokens(sid,context_window=258400,host_model="gpt-6")
     m.repo.update_session_host_tokens(sid,context_window=-1)
     x = context()
@@ -281,6 +283,7 @@ def test_install_roundtrip(tmp_path,flag):
     adapter.uninstall()
     assert path.read_text() == original
     assert CODEX_HOOK_COMMANDS == {"SessionStart":"memcard hook codex session-start",
+                                  "UserPromptSubmit":"memcard hook codex user-prompt-submit",
                                   "PreCompact":"memcard hook codex pre-compact","Stop":"memcard hook codex stop"}
 
 
@@ -408,7 +411,7 @@ async def test_audit_native_overflow_rolls_back(env):
     s = m.init_project(p["cwd"])
     before = m.save_branch_state(s, head_text="before", tasks=[f"[P2] item {i}" for i in range(300)])
     with pytest.raises(ValueError, match="300"):
-        await commit_card_direct(e, m, dict(cwd=p["cwd"], topic="new", pending_tasks=["[P0] overflow"]))
+        await commit_card_direct(e, m, dict(cwd=p["cwd"], confirmed=["checkpoint"], topic="new", pending_tasks=["[P0] overflow"]))
     assert m.load_branch_state(s) == before
     assert not m.list_project_cards(s) and not m.load_handoff_meta(s)
 
@@ -545,7 +548,7 @@ async def test_audit_search_existing_tracks_and_rolled_back_turns(env):
     for track in ("red","blue",""):
         s = m.init_project(p["cwd"], task_track=track)
         label = track or "untracked"
-        await commit_card_direct(e,m,dict(cwd=p["cwd"],task_track=track,topic="needle "+label))
+        await commit_card_direct(e,m,dict(cwd=p["cwd"],task_track=track,confirmed=["checkpoint"], topic="needle "+label))
         sid = m.repo.find_or_create_harness_session(s.project_id,s.git_branch,"codex",label).session_id
         m.repo.append_turn(sid,"needle "+label,"reply")
         m.repo.append_turn(sid,"needle rolled-back","reply")

@@ -154,7 +154,9 @@ async def test_e2e_triangle_handoff_antigravity_codex_claude_same_branch_and_iso
 
     class Offline:
         async def complete_json(self,messages,tier,**kwargs):
-            data = {"is_close":True} if tier=="lightweight" else dict(
+            props = (kwargs.get("json_schema") or {}).get("properties") or {}
+            is_gate = "should_fold" in props or (not props and tier=="lightweight")
+            data = {"is_close":True} if is_gate else dict(
                 episode=dict(topic=host+" auth",confirmed=["auth ready"],rejected=["discard v1"]),
                 state_snapshot=host+" ready",pending_tasks=["review auth"])
             return BackendJSONResult(data,"fake","mock")

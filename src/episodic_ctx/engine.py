@@ -608,6 +608,9 @@ class EpisodicEngine:
             old = self.ledger.load_card(sid, episode_id)
             if old is None:
                 raise LookupError("未找到冻结卡片")
+            from episodic_ctx.storage import corrections
+            manager, scope = getattr(self,"_refold_scope",(None,None))
+            baseline_correction_seq = corrections.sequence(self.repo,scope,sid)
             source = self.repo.get_episode_source(sid, episode_id)
             if not source:
                 # Legacy split folds have no durable invalidation cue. Do not infer
@@ -619,6 +622,11 @@ class EpisodicEngine:
             turns = self.ledger.load_raw_archive(sid, episode_id)
             if not turns:
                 raise LookupError("未找到归档原文")
+            from episodic_ctx.storage.prefix_commit import compute_turns_digest
+            frozen = [t for t in reversed(self.repo.get_folded_turns(sid)) if t.episode_id == episode_id]
+            normalized = [t.model_copy(update={"episode_id":episode_id}) for t in turns]
+            if frozen and compute_turns_digest(normalized) != compute_turns_digest(frozen):
+                raise ValueError("Archive does not match folded evidence")
         outcome = await self.consolidator.refold_episode(
             sid, episode_id, turns, previous_revision=old.revision, user_hint=user_hint,
             profile_instruction=PROFILE_SPECS[self.repo.get_session(sid).profile].consolidator_focus,
@@ -631,9 +639,20 @@ class EpisodicEngine:
                 raise ValueError("重抽遗漏原始否决记录，已保留原卡")
             if self.ledger.load_card(sid, episode_id) != old:
                 raise ConcurrencyConflictError("卡片已变更，请重新检查后再试")
+            outcome.card.turn_range = old.turn_range
+            outcome.card.rejected = list(dict.fromkeys([*old.rejected,*outcome.card.rejected]))
             outcome.card.source_harness = old.source_harness
             outcome.card.project_id, outcome.card.git_branch = old.project_id, old.git_branch
-            card = self.ledger.replace_episode_via_refold(outcome.card, old_card=old)
+            with self.ledger.transaction():
+                if self.ledger.load_raw_archive(sid,episode_id) != turns:
+                    raise ConcurrencyConflictError("Archive changed during refold")
+                # Refolds only refresh the historical card. Never publish a branch snapshot.
+                if scope and corrections.sequence(self.repo,scope,sid)>baseline_correction_seq:
+                    live = corrections.state(manager,scope,sid)["active"]
+                    if any(corrections.affected(live,v) for v in outcome.card.confirmed):
+                        self.repo.record_audit_event(sid,"stale_publish_blocked",{
+                            "episode_id":episode_id,"reason":"superseded_by_correction","source":"refold"})
+                card = self.ledger.replace_episode_via_refold(outcome.card, old_card=old)
             if outcome.integrity_report and outcome.integrity_report.issues:
                 self.repo.record_audit_event(sid, "integrity_warning",
                                              {"episode_id": episode_id, "issues": outcome.integrity_report.issues})
@@ -860,93 +879,167 @@ class EpisodicEngine:
         *, topic_hint: str | None = None, invalidation_cue: str | None = None,
         dependencies: list[Turn] | None = None, publish_branch: Callable[[EpisodeCard], None] | None = None,
         session_snapshot: str | None = None,
+        prefix_snapshot: Any | None = None,
+        branch_manager: Any | None = None,
+        branch_scope: Any | None = None,
+        allow_head_publish: bool = True,
+        allow_replace_tasks: bool = True,
+        backup_head_getter: Callable[[], Any] | None = None,
+        enforce_safe_prefix: bool = False,
+        enhanced: bool = False,
+        host_model: str | None = None,
     ) -> EpisodeCard | None:
+        from episodic_ctx.storage.prefix_commit import capture_prefix_snapshot, commit_folded_prefix
+
         cfg = self.config.orchestration
-        spec = PROFILE_SPECS[self.repo.get_session(sid).profile]
+        meta_before = self.repo.get_session(sid)
+        spec = PROFILE_SPECS.get(meta_before.profile, PROFILE_SPECS["engineering"])
         automatic = decision.trigger_source != "manual_cmd" and not decision.draft_invalidated
         if automatic and self._revision_waiting(sid, turns):
             return None
+        dependencies = dependencies or turns
+        baseline = snapshot if session_snapshot is None else session_snapshot
+        if prefix_snapshot is None:
+            prefix_snapshot = capture_prefix_snapshot(
+                self.repo,
+                sid,
+                archive_turns=turns,
+                dependency_turns=dependencies,
+                manager=branch_manager,
+                scope=branch_scope,
+                session_snapshot=baseline,
+            )
         started = time.perf_counter()
         # Temporary schema-valid ID only. Allocate the real ID under CAS.
+        resolved_host_model = host_model
+        if resolved_host_model is None:
+            resolved_host_model = (self.repo.session_context_meter(sid).get("host_model") or "") or None
+        from episodic_ctx.storage.corrections import context
+        evidence = context(branch_manager,branch_scope,turns)
         outcome = await self.consolidator.consolidate_episode(
             session_id=sid, episode_id="ep_000", turns=turns,
             decision=decision, topic_hint=topic_hint, invalidation_cue=invalidation_cue,
-            profile_instruction=spec.consolidator_focus + (spec.snapshot_focus if cfg.enable_state_snapshot else ""),
+            profile_instruction=spec.consolidator_focus + ("\n"+evidence if evidence else "") + (spec.snapshot_focus if cfg.enable_state_snapshot else ""),
             previous_state_snapshot=file_ledger.model_snapshot(snapshot), enable_state_snapshot=cfg.enable_state_snapshot,
+            enhanced=enhanced,
+            host_model=resolved_host_model,
         )
         ids = [t.turn_id for t in turns]
-        dependencies = dependencies or turns
         required = [t.turn_id for t in dependencies]
-        async with self._get_session_lock(sid):
-            with self.ledger.transaction():
-                # Regeneration may reuse a logical turn ID while the LLM is running.
-                if (not self.repo.are_turns_active(sid, required)
-                        or self.repo.get_active_turns(sid)[:len(required)] != dependencies):
-                    self.repo.record_audit_event(sid, "cas_discarded", {"turn_ids": ids, "dependencies": required})
-                    return None
-                if automatic and self._revision_waiting(sid, turns):
-                    return None
-                eid = self.repo.next_episode_id(sid)
-                card = outcome.card.model_copy(update={"episode_id": eid, "raw_pointer": f"archive/{eid}_raw.jsonl"})
-                meta = self.repo.get_session(sid)
-                if meta.project_id:
-                    card.project_id,card.git_branch,card.source_harness = meta.project_id,meta.git_branch,meta.source_harness
-                if not card.entities:
-                    card.entities = extract_fallback_entities(turns)
-                saved = self.ledger.save_episode(card, turns)
-                if not self.repo.cas_mark_turns_folded(sid, ids, eid, boundary_damping_next=decision.topic_shift):
-                    raise RuntimeError("Turn conflict inside reserved fold transaction")
-                report = outcome.integrity_report
-                if report and report.issues:
-                    self.repo.record_audit_event(sid, "integrity_warning", {"episode_id": eid, "issues": report.issues})
-                # A manual HEAD edit during inference takes precedence.
-                baseline = snapshot if session_snapshot is None else session_snapshot
-                if cfg.enable_state_snapshot and self._snapshot(sid) == baseline:
-                    if publish_branch is not None:
-                        prior_head, prior_tasks = self.ledger.parse_structured_snapshot(snapshot)
-                        tasks = outcome.pending_tasks if outcome.pending_tasks is not None else prior_tasks
-                        if len(prior_tasks) > file_ledger.MODEL_TASK_LIMIT:
-                            tasks = file_ledger.merge_fold_tasks(prior_tasks, tasks)
-                        structured = self.ledger.render_structured_snapshot(outcome.state_snapshot or prior_head, tasks)
+
+        def _build_card(eid: str, current_archive: list[Turn]) -> EpisodeCard:
+            card = outcome.card.model_copy(
+                update={
+                    "episode_id": eid,
+                    "turn_range": (current_archive[0].turn_id, current_archive[-1].turn_id),
+                    "raw_pointer": f"archive/{eid}_raw.jsonl",
+                }
+            )
+            meta = self.repo.get_session(sid)
+            if meta and meta.project_id:
+                card.project_id, card.git_branch, card.source_harness = (
+                    meta.project_id, meta.git_branch, meta.source_harness,
+                )
+            if not card.entities:
+                card.entities = extract_fallback_entities(current_archive)
+            return card
+
+        def _update_session_head(saved: EpisodeCard, current_archive: list[Turn], has_newer: bool) -> None:
+            if has_newer or not allow_head_publish:
+                return
+            if cfg.enable_state_snapshot and self._snapshot(sid) == baseline:
+                if branch_manager is not None or publish_branch is not None:
+                    prior_head, prior_tasks = self.ledger.parse_structured_snapshot(snapshot)
+                    tasks = outcome.pending_tasks if outcome.pending_tasks is not None else prior_tasks
+                    if len(prior_tasks) > file_ledger.MODEL_TASK_LIMIT:
+                        tasks = file_ledger.merge_fold_tasks(prior_tasks, tasks)
+                    structured = self.ledger.render_structured_snapshot(outcome.state_snapshot or prior_head, tasks)
+                    self.ledger.save_state_snapshot(sid, structured, max_chars=cfg.state_snapshot_max_chars)
+                elif outcome.pending_tasks is not None:
+                    head = outcome.state_snapshot or self.ledger.parse_structured_snapshot(snapshot)[0]
+                    previous = self.ledger.load_pending_tasks(sid)
+                    if sum(t.status == "open" for t in previous) > file_ledger.MODEL_TASK_LIMIT:
+                        self.ledger.save_pending_tasks(sid, file_ledger.merge_fold_tasks(previous, outcome.pending_tasks))
+                        self.ledger.save_state_snapshot(sid, head, max_chars=cfg.state_snapshot_max_chars)
+                    else:
+                        structured = self.ledger.render_structured_snapshot(head, outcome.pending_tasks)
                         self.ledger.save_state_snapshot(sid, structured, max_chars=cfg.state_snapshot_max_chars)
-                    elif outcome.pending_tasks is not None:
-                        head = outcome.state_snapshot or self.ledger.parse_structured_snapshot(snapshot)[0]
-                        previous = self.ledger.load_pending_tasks(sid)
-                        if sum(t.status == "open" for t in previous) > file_ledger.MODEL_TASK_LIMIT:
-                            self.ledger.save_pending_tasks(sid, file_ledger.merge_fold_tasks(previous, outcome.pending_tasks))
-                            self.ledger.save_state_snapshot(sid, head, max_chars=cfg.state_snapshot_max_chars)
-                        else:
-                            structured = self.ledger.render_structured_snapshot(head,outcome.pending_tasks)
-                            self.ledger.save_state_snapshot(sid,structured,max_chars=cfg.state_snapshot_max_chars)
-                    elif (outcome.state_snapshot or "").strip():
-                        self.ledger.save_state_snapshot(sid, outcome.state_snapshot, max_chars=cfg.state_snapshot_max_chars)
-                if cfg.rhythm_enabled and decision.reason != "bootstrap":
-                    kind = ("emergency" if decision.reason=="precompact" else
+                elif (outcome.state_snapshot or "").strip():
+                    self.ledger.save_state_snapshot(sid, outcome.state_snapshot, max_chars=cfg.state_snapshot_max_chars)
+
+        def _post_archive(saved: EpisodeCard, current_archive: list[Turn], head_published: bool) -> None:
+            eid = saved.episode_id
+            report = outcome.integrity_report
+            if report and report.issues:
+                self.repo.record_audit_event(sid, "integrity_warning", {"episode_id": eid, "issues": report.issues})
+            if cfg.rhythm_enabled and decision.reason != "bootstrap":
+                normal_count = sum(1 for t in current_archive if t.source_kind != "late_continuation")
+                if normal_count > 0:
+                    kind = ("emergency" if decision.reason == "precompact" else
                             "detox" if decision.draft_invalidated else
                             "emergency" if decision.trigger_source == "safety_guardrail" else
                             "manual_fold" if decision.trigger_source == "manual_cmd" else
+                            "milestone" if decision.milestone_prefix else
+                            "auto_rollover" if decision.reason == "auto_rollover_autofold" else
                             "topic_shift" if decision.topic_shift else "is_close" if decision.is_close else "")
-                    self.rhythm_estimator.record_natural_closure(task_type=self.repo.get_session(sid).profile,
-                        turns_count=len(turns), prose_tokens=saved.prose_token_estimate,
-                        session_id=sid, trigger_kind=kind)
-                self.repo.save_episode_source(sid, eid, {
-                    "dependency_ids": required, "draft_invalidated": decision.draft_invalidated,
-                    "invalidation_target": decision.invalidation_target,
-                    "invalidation_cue": invalidation_cue,
-                    "cue_turn_id": required[-1] if invalidation_cue is not None else None,
-                    "snapshot": self._snapshot(sid),
-                })
-                if publish_branch is not None:
-                    publish_branch(saved)
-                self.repo.record_audit_event(sid, "consolidation", {
-                    "episode_id": eid, "turn_range": list(saved.turn_range),
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                    "tier": outcome.routing.tier, "model": saved.consolidator_model,
-                    "routing_reason": outcome.routing.reason, "trigger_source": decision.trigger_source,
-                    "topic_shift": decision.topic_shift, "escalated": outcome.escalated,
-                    "draft_invalidated": decision.draft_invalidated,
-                }, turn_id=ids[-1])
-            return saved
+                    self.rhythm_estimator.record_natural_closure(
+                        task_type=self.repo.get_session(sid).profile,
+                        turns_count=normal_count,
+                        prose_tokens=saved.prose_token_estimate,
+                        session_id=sid,
+                        trigger_kind=kind,
+                    )
+            self.repo.save_episode_source(sid, eid, {
+                "dependency_ids": required, "draft_invalidated": decision.draft_invalidated,
+                "invalidation_target": decision.invalidation_target,
+                "invalidation_cue": invalidation_cue,
+                "cue_turn_id": required[-1] if invalidation_cue is not None else None,
+                "snapshot": self._snapshot(sid),
+            })
+            if publish_branch is not None and branch_manager is None:
+                publish_branch(saved)
+            self.repo.record_audit_event(sid, "consolidation", {
+                "episode_id": eid, "turn_range": list(saved.turn_range),
+                "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                "tier": outcome.routing.tier, "model": saved.consolidator_model,
+                "routing_reason": outcome.routing.reason, "trigger_source": decision.trigger_source,
+                "topic_shift": decision.topic_shift, "escalated": outcome.escalated,
+                "draft_invalidated": decision.draft_invalidated,
+                "milestone_prefix": decision.milestone_prefix,
+                "head_published": head_published,
+            }, turn_id=ids[-1])
+
+        def _pre_check(current_archive: list[Turn]) -> str | None:
+            if automatic and self._revision_waiting(sid, current_archive):
+                return "revision_waiting"
+            return None
+
+        async with self._get_session_lock(sid):
+            backup_state = backup_head_getter() if backup_head_getter is not None else None
+            proposed_head = (outcome.state_snapshot or "").strip() or None
+            result = commit_folded_prefix(
+                repo=self.repo,
+                ledger=self.ledger,
+                snapshot=prefix_snapshot,
+                card_builder=_build_card,
+                manager=branch_manager,
+                scope=branch_scope,
+                boundary_damping_next=decision.topic_shift,
+                allow_head_publish=allow_head_publish,
+                allow_replace_tasks=allow_replace_tasks,
+                replace_tasks=False,
+                allow_model_pruning=(branch_manager is not None),
+                proposed_head_text=proposed_head,
+                proposed_tasks=outcome.pending_tasks, corrections=outcome.corrections,
+                integrity_issues=outcome.integrity_report.issues if outcome.integrity_report else (),
+                session_head_updater=_update_session_head,
+                post_archive_hook=_post_archive,
+                backup_head_state=backup_state,
+                enforce_safe_prefix=enforce_safe_prefix,
+                harness=meta_before.source_harness,
+                pre_commit_check=_pre_check,
+            )
+            return result.card if result.status == "committed" else None
 
     def _health(self, sid):
         folds = self.repo.list_audit_events(sid, event_type="consolidation", limit=1)

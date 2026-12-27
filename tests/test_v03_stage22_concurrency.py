@@ -40,7 +40,7 @@ def _race(db, home, scope, i, action, proposal=None, gate=None):
             change_tasks(manager, scope, dict(action="add", text=f"task {i}"))
             manager.add_pinned_rule(scope, f"rule {i}")
         elif action == "commit":
-            args = dict(cwd=scope.canonical_root, topic=f"topic {i}", pending_tasks=[f"task {i}"])
+            args = dict(cwd=scope.canonical_root, confirmed=["checkpoint"], topic=f"topic {i}", pending_tasks=[f"task {i}"])
             return asyncio.run(commit_native_card(args, memcard_home=str(home)))["card"]["episode_id"]
         elif action == "observe":
             PinProposalDetector(repo).observe_turn(project_id=scope.project_id, turn_id=i,
@@ -92,7 +92,7 @@ async def test_concurrent_commit_card_coroutines_and_multiprocess_no_422_and_pre
         jobs = [pool.submit(_race, m.repo.db_path, m.memcard_home, s, i, "commit") for i in range(3)]
         await asyncio.to_thread(gate.wait, 30)
         results = await asyncio.gather(*(commit_card_direct(e, m, dict(
-            cwd=p["cwd"], topic=f"topic {i}", pending_tasks=[f"task {i}"])) for i in (3, 4)))
+            cwd=p["cwd"], confirmed=["checkpoint"], topic=f"topic {i}", pending_tasks=[f"task {i}"])) for i in (3, 4)))
         ids = [job.result(timeout=60) for job in jobs] + [r["card"].episode_id for r in results]
     assert sorted(ids) == [f"ep_{i:03}" for i in range(1, 6)]
     meta = m.repo.get_session(real.session_id)
@@ -100,7 +100,7 @@ async def test_concurrent_commit_card_coroutines_and_multiprocess_no_422_and_pre
     native, = [x for x in m.repo.list_sessions() if x.external_session_id == "native"]
     assert native.turn_count == 5 and not m.repo.get_active_turns(native.session_id)
     assert {t.text for t in m.load_pending_tasks(s)} == {f"task {i}" for i in range(5)}
-    empty = dict(cwd=p["cwd"], topic="follow up", pending_tasks=[])
+    empty = dict(cwd=p["cwd"], confirmed=["checkpoint"], topic="follow up", pending_tasks=[])
     assert len((await commit_card_direct(e, m, empty))["tasks"]) == 5
     assert not (await commit_card_direct(e, m, dict(empty, replace_tasks=True)))["tasks"]
 
@@ -122,7 +122,7 @@ async def test_fold_branch_preserves_concurrent_cross_harness_head_tasks_and_han
     monkeypatch.setattr(e.backend, "complete_json", slow)
     job = asyncio.create_task(dispatch(e, m, "memcard_fold", dict(cwd=p["cwd"], harness="codex")))
     await asyncio.wait_for(started.wait(), 5)
-    await commit_card_direct(e, m, dict(cwd=p["cwd"], topic="curated", pending_tasks=["review"]))
+    await commit_card_direct(e, m, dict(cwd=p["cwd"], confirmed=["checkpoint"], topic="curated", pending_tasks=["review"]))
     meta = m.load_handoff_meta(s)
     resume.set()
     assert (await job)["card"].source_harness == "codex"
@@ -134,7 +134,7 @@ async def test_fold_branch_preserves_concurrent_cross_harness_head_tasks_and_han
 @pytest.mark.asyncio
 async def test_precompact_does_not_clobber_other_harness_curated_head_while_preserving_raw_backup(env):
     e, m, client, p = env
-    await commit_card_direct(e, m, dict(cwd=p["cwd"], topic="curated"))
+    await commit_card_direct(e, m, dict(cwd=p["cwd"], confirmed=["checkpoint"], topic="curated"))
     s = m.resolve_scope(p["cwd"])
     meta = m.load_handoff_meta(s)
     sid = m.repo.find_or_create_harness_session(s.project_id, s.git_branch, "codex", "log").session_id
@@ -178,7 +178,7 @@ async def test_mcp_write_timeout_never_replays_locally_while_read_and_connect_er
     writes = [
         (lambda: call_tool("memcard_tasks", args, **options), 15),
         (lambda: call_tool("memcard_pin", args, **options), 15),
-        (lambda: commit_native_card(dict(cwd=p["cwd"], topic="native"), **options), 15),
+        (lambda: commit_native_card(dict(cwd=p["cwd"], topic="native", confirmed=["checkpoint"]), **options), 15),
         (lambda: dispatch_app_api("PUT", branch+"/snapshot", {"head_text":"saved"}, **options), 15),
         (lambda: dispatch_app_api("POST", branch+"/tasks", {"text":"other"}, **options), 15),
         (lambda: call_tool("memcard_fold", args, **options), 65),
@@ -248,6 +248,11 @@ async def test_ui_optimistic_locking_returns_409_on_stale_card_pinned_and_snapsh
         ("/branches/"+a["branch_dir"]+"/snapshot", "head_text", dict(expected_sha256=b["head_sha256"])),
     ]
     for route, field, check in cases:
+        if field == "head_text":
+            # The preceding card edit invalidated the old preview. Retain the
+            # original HEAD hash to exercise the independent text CAS below.
+            preview = (await client.get(base+"/overview")).raise_for_status().json()
+            check["expected_cards_version"] = preview["head_cards_version"]
         ok = await client.put(base+route, json={field:"winner", **check})
         assert ok.status_code == 200
         if field != "topic":
@@ -395,7 +400,7 @@ async def test_native_and_fold_rollback_all_files_on_handoff_failure(env, monkey
     import episodic_ctx.storage.file_ledger as files
 
     e, m, _, p = env
-    args = dict(cwd=p["cwd"], topic="original", pending_tasks=["original"])
+    args = dict(cwd=p["cwd"], confirmed=["checkpoint"], topic="original", pending_tasks=["original"])
     saved = (await commit_card_direct(e, m, args))["card"]
     scope = m.resolve_scope(p["cwd"])
     branch = m.branch_dir(scope)
@@ -526,7 +531,7 @@ async def test_same_head_new_owner_and_concurrently_completed_task_are_preserved
     complete = e.backend.complete_json
 
     async def race(*args, **kwargs):
-        await commit_card_direct(e, m, dict(cwd=p["cwd"], topic="same", pending_tasks=["verify"]))
+        await commit_card_direct(e, m, dict(cwd=p["cwd"], confirmed=["checkpoint"], topic="same", pending_tasks=["verify"]))
         task, = m.load_pending_tasks(s)
         change_tasks(m, s, dict(action="done", task_id=task.id))
         return await complete(*args, **kwargs)

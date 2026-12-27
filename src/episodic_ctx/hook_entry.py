@@ -12,6 +12,16 @@ from __future__ import annotations
 import os
 import sys
 
+MAX_HOOK_INPUT_CHARS = 131_072
+
+
+def bound_input(data):
+    value = data.get("last_user_input")
+    if isinstance(value, str) and len(value) > MAX_HOOK_INPUT_CHARS:
+        data["last_user_input"] = value[:8192] + value[-32768:]
+        data["last_user_input_truncated"] = True
+
+
 MEMCARD_INTERNAL_ENV = "MEMCARD_INTERNAL"
 
 
@@ -63,7 +73,7 @@ def run_hook_cli(argv: list[str]) -> int:
     - Dispatch via `urllib.request`:
       * `stop`: POST `/internal/hook/stop` (timeout ~1.5s, fire-and-forget, exit 0)
       * `pre-compact`: POST `/internal/hook/pre-compact` (timeout ~50s matching 45s rescue, exit 0)
-      * `session-start`: POST `/internal/hook/session-start` (timeout ~10s for 8s rendezvous) and
+      * `session-start`: POST `/internal/hook/session-start` (timeout ~10s including discovery and rendezvous) and
         print host-formatted JSON stdout (`hookSpecificOutput.additionalContext`), exit 0.
     - Any exception MUST fail-open silently and return exit code `0` so host CLI is never blocked.
     """
@@ -74,6 +84,8 @@ def run_hook_cli(argv: list[str]) -> int:
             print(output)
         return 0
     try:
+        import time
+        started = time.monotonic()
         import json
 
         harness,event = argv
@@ -81,7 +93,6 @@ def run_hook_cli(argv: list[str]) -> int:
         if ag and event=="pre-invocation" and data.get("invocationNum",0)!=0:
             return 0
         from pathlib import Path
-        import time
         home = Path(os.environ.get("MEMCARD_HOME") or Path.home()/".memcard").expanduser()
         if ag:
             cid = data.get("conversationId")
@@ -90,10 +101,18 @@ def run_hook_cli(argv: list[str]) -> int:
             root_cid = data.get("rootConversationId")
             if root_cid and root_cid != cid:
                 return 0
+            raw_input = data.get("lastUserInput")
+            if isinstance(raw_input, dict):
+                raw_input = raw_input.get("text") or raw_input.get("content") or ""
+            last_input = raw_input if isinstance(raw_input, str) and raw_input.strip() else None
             data = dict(harness=harness, external_session_id=cid, transcript_path=data.get("transcriptPath"),
                         cwd=data.get("cwd") or (data.get("workspacePaths") or [os.getcwd()])[0],
                         invocation_num=data.get("invocationNum",0), initial_num_steps=data.get("initialNumSteps",0))
+            if last_input is not None and event == "pre-invocation":
+                data["last_user_input"] = last_input
         else:
+            if event not in ("stop", "pre-compact", "session-start", "user-prompt-submit"):
+                return 0
             if event=="stop" and data.get("stop_hook_active"):
                 return 0
             data["harness"] = {"claude":"claude_code","codex":"codex"}[harness]
@@ -101,10 +120,15 @@ def run_hook_cli(argv: list[str]) -> int:
             if not data["external_session_id"]:
                 return 0
             data.setdefault("cwd",os.getcwd())
+            if event == "user-prompt-submit":
+                raw_prompt = data.pop("prompt", None)
+                if isinstance(raw_prompt, str) and raw_prompt.strip():
+                    data["last_user_input"] = raw_prompt
+        bound_input(data)
         data["task_track"] = os.getenv("MEMCARD_TASK_TRACK", "")
         import urllib.request
         import subprocess
-        timeout = {"stop":1.5,"pre-compact":50,"session-start":10,"pre-invocation":9}[event]
+        timeout = {"stop":1.5,"pre-compact":50,"session-start":10,"pre-invocation":9,"user-prompt-submit":4}[event]
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
         def discover():
@@ -128,6 +152,10 @@ def run_hook_cli(argv: list[str]) -> int:
                 live = discover()
         if live:
             url,token = live
+            if event in ("session-start", "pre-invocation", "user-prompt-submit"):
+                remaining = max(0.0, timeout - (time.monotonic() - started))
+                data["request_budget_seconds"] = remaining
+                timeout = max(0.5, remaining)
             req = urllib.request.Request(url+"/internal/hook/"+event,json.dumps(data).encode(),
                 headers={"Content-Type":"application/json","X-MemCard-Token":token})
             with opener.open(req,timeout=timeout) as response:
@@ -138,10 +166,11 @@ def run_hook_cli(argv: list[str]) -> int:
                         if event=="pre-invocation":
                             packet["terminationBehavior"] = ""
                         output = json.dumps(packet)
-                elif event=="session-start":
+                elif event in ("session-start", "user-prompt-submit"):
                     text = json.load(response).get("inject_text")
                     if text:
-                        print(json.dumps(dict(hookSpecificOutput=dict(hookEventName="SessionStart",additionalContext=text))))
+                        hook_name = "SessionStart" if event == "session-start" else "UserPromptSubmit"
+                        print(json.dumps(dict(hookSpecificOutput=dict(hookEventName=hook_name,additionalContext=text))))
     except Exception:
         return 0
     finally:

@@ -47,19 +47,30 @@
       position: sticky;
       top: 0;
       z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 12px 24px;
+      display: block;
+      padding: 10px 24px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
     }
+    .header-inner {
+      max-width: 1312px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .header-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      flex-wrap: wrap;
+    }
     .brand-group {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 11px;
       min-width: 0;
     }
     .brand-mark {
@@ -77,17 +88,17 @@
       flex-shrink: 0;
       box-shadow: 0 2px 10px rgba(88, 166, 255, 0.28);
     }
-    .brand-text { min-width: 0; }
+    .brand-text { min-width: 0; padding: 1px 0; }
     h1 {
       margin: 0;
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 700;
       letter-spacing: -0.01em;
-      line-height: 1.25;
+      line-height: 1.35;
     }
     #handoff-trail {
-      margin-top: 2px;
-      font-size: 12px;
+      margin-top: 1px;
+      font-size: 11.5px;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       white-space: nowrap;
@@ -97,24 +108,96 @@
     #header-controls {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-wrap: wrap;
+    }
+    .header-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    #header-controls select,
+    #header-controls button,
+    #project-header-controls select,
+    #project-header-controls button {
+      min-height: 30px;
+      padding: 4px 10px;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+    .header-project-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px 14px;
+      flex-wrap: wrap;
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+    }
+    .header-project-bar[hidden] { display: none; }
+    .header-cluster {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
     }
     #budget-badge {
       display: inline-flex;
       align-items: center;
-      padding: 4px 10px;
+      min-height: 30px;
+      padding: 0 10px;
       border-radius: 999px;
-      font-size: 11.5px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
       color: var(--accent);
       background: rgba(88, 166, 255, 0.12);
       border: 1px solid rgba(88, 166, 255, 0.28);
     }
+    #mode-toggle-btn {
+      min-height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+      color: var(--open);
+      background: rgba(188, 140, 255, 0.11);
+      border: 1px solid rgba(188, 140, 255, 0.36);
+    }
+    #mode-toggle-btn[hidden] { display: none; }
+    #mode-toggle-btn:hover:not(:disabled) {
+      color: var(--text);
+      background: rgba(188, 140, 255, 0.22);
+      border-color: rgba(188, 140, 255, 0.62);
+    }
+    #mode-toggle-btn.mode-toggle-active {
+      color: var(--confirmed);
+      background: rgba(63, 185, 80, 0.13);
+      border-color: rgba(63, 185, 80, 0.42);
+    }
+    #mode-toggle-btn.mode-toggle-active:hover:not(:disabled) {
+      color: var(--text);
+      background: rgba(63, 185, 80, 0.22);
+      border-color: rgba(63, 185, 80, 0.65);
+    }
+    #mode-toggle-btn.mode-toggle-degraded {
+      color: var(--constraints);
+      background: rgba(227, 179, 65, 0.16);
+      border-color: rgba(227, 179, 65, 0.52);
+    }
+    #mode-toggle-btn.mode-toggle-degraded:hover:not(:disabled) {
+      color: var(--text);
+      background: rgba(227, 179, 65, 0.26);
+      border-color: rgba(227, 179, 65, 0.78);
+    }
     #lang-toggle {
-      padding: 4px 10px;
+      min-height: 30px;
+      padding: 0 11px;
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 650;
@@ -126,7 +209,8 @@
 
     /* Toast Notice */
     #notice {
-      max-width: 1360px;
+      max-width: 1312px;
+      width: calc(100% - 48px);
       margin: 12px auto 0;
       padding: 8px 14px;
       border-radius: var(--radius-md);
@@ -179,10 +263,23 @@
     }
     .panel-head {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: 8px;
       margin-bottom: 12px;
+    }
+    .panel-title-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .panel-head-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
     }
     h2 {
       margin: 0;
@@ -612,10 +709,10 @@
 
     @media (max-width: 960px) {
       main { grid-template-columns: 1fr; padding: 14px; }
-      header#memcard-header { padding: 10px 14px; flex-wrap: wrap; }
+      header#memcard-header { padding: 10px 14px; }
       .slot-grid { grid-template-columns: 1fr; }
     }
-    #memcard-header, .panel-head { flex-wrap: wrap; }
+    .panel-head { flex-wrap: wrap; }
     #handoff-banner:not(:empty) {border-left:4px solid #219565;padding:10px 16px;background:#28af7017}
     #conflict-bar:not(:empty), #update-banner:not(:empty) {
       max-width: 1312px; margin: 12px auto; padding: 12px 16px;
@@ -646,6 +743,11 @@
     .bootstrap-list { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
     #build-warning, strong.fold-hint { background:#ffedb8; color:#624100; padding:10px 14px; border-radius:8px; }
     #build-warning { max-width: 1312px; width: calc(100% - 48px); margin: 12px auto; }
+    #build-warning:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    #build-warning button { flex-shrink: 0; }
+    #mcp-drift-warning { max-width: 1312px; width: calc(100% - 48px); margin: 12px auto; padding: 10px 14px; border-radius: 8px; background: rgba(227, 179, 65, 0.18); color: #ffd97d; border: 1px solid rgba(227, 179, 65, 0.52); font-size: 12.5px; font-weight: 550; }
+    #mcp-drift-warning:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    #mcp-drift-warning[hidden] { display: none; }
     #branch-context-status summary { cursor:pointer; padding:8px 0; font-weight:600; }
     #branch-context-status > select { max-width: calc(100% - 104px); margin-right: 6px; vertical-align: middle; }
     #branch-context-status pre { max-height:320px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -653,43 +755,241 @@
     .diff-grid section { min-width:0; }
     .diff-grid pre { box-sizing:border-box; overflow-wrap:anywhere; }
     #header-controls { flex-wrap:wrap; }
-    #project-select { max-width:220px; }
+    #project-select { min-width:150px; max-width:240px; }
+    #branch-select { min-width:92px; max-width:190px; }
+    #rename-controls:not([hidden]) { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    #rename-controls[hidden] { display:none; }
+    #rename-input { min-height:30px; width:150px; padding:4px 8px; font-size:12px; }
+    #follow-label { display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--muted); white-space:nowrap; }
+    #follow-label[hidden] { display:none; }
+    #profile-label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); white-space:nowrap; }
+    #project-profile-select { max-width:132px; padding:4px 10px; font-size:12px; font-weight:600; border-radius:999px; }
+    #project-profile-select.profile-engineering { color:var(--accent); border-color:rgba(88, 166, 255, 0.42); background:rgba(88, 166, 255, 0.10); }
+    #project-profile-select.profile-creative { color:var(--open); border-color:rgba(188, 140, 255, 0.44); background:rgba(188, 140, 255, 0.11); }
+    #project-profile-select.profile-general { color:var(--text); border-color:var(--border-strong); background:var(--surface); }
+    .rhythm-row.rhythm-active { border-color:rgba(88, 166, 255, 0.45); background:rgba(88, 166, 255, 0.06); }
+    .profile-active-tag { color:var(--accent); font-weight:650; }
+    .header-group { display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .header-group[hidden] { display:none; }
+    #workspace-nav { max-width:1360px; margin:0 auto; padding:12px 24px 0; display:flex; align-items:center; gap:6px; border-bottom:1px solid var(--border); }
+    @media (max-width: 960px) { #workspace-nav { padding:10px 14px 0; } }
+    .view-tab { border:none; border-bottom:2px solid transparent; border-radius:var(--radius-sm) var(--radius-sm) 0 0; background:transparent; color:var(--muted); padding:8px 16px; margin-bottom:-1px; font-size:13.5px; font-weight:650; cursor:pointer; }
+    .view-tab:hover { color:var(--text); background:rgba(148, 163, 184, 0.08); }
+    .view-tab.view-tab-active { color:var(--accent); border-bottom-color:var(--accent); background:rgba(88, 166, 255, 0.09); }
+    .global-canon-note { font-size:11.5px; color:var(--muted); line-height:1.45; margin-bottom:8px; }
+    .global-scope-bar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+    .scope-chip { padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:var(--surface); border:1px solid var(--border); color:var(--muted); cursor:pointer; }
+    .scope-chip.scope-chip-active { color:var(--accent); border-color:rgba(88, 166, 255, 0.45); background:rgba(88, 166, 255, 0.12); }
+    .global-canon-meter { font-size:11.5px; color:var(--muted); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-top:6px; overflow-wrap:anywhere; }
+    .global-canon-meter.meter-over { color:#ff7b72; font-weight:650; }
+    #gh-effective-details { margin-top:8px; }
+    #gh-effective-details summary { cursor:pointer; font-size:12px; color:var(--muted); font-weight:550; }
+    #gh-effective-preview { margin-top:6px; max-height:160px; }
+    #project-view[hidden], #global-hub-view[hidden], #gh-card-composer[hidden], #global-auto-banner[hidden] { display:none; }
+    #global-hub-view { max-width:1360px; margin:0 auto; padding:18px 24px 36px; display:grid; grid-template-columns:420px minmax(0, 1fr); gap:18px; align-items:start; }
+    @media (max-width: 960px) { #global-hub-view { grid-template-columns:1fr; padding:14px; } }
+    #global-hub-bar { grid-column:1 / -1; display:flex; flex-direction:column; align-items:stretch; gap:10px; padding:14px 18px; }
+    .gh-bar-head { display:flex; flex-direction:column; gap:3px; min-width:0; }
+    .gh-bar-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    #gh-stats { white-space:nowrap; font-variant-numeric:tabular-nums; }
+    #global-auto-banner { grid-column:1 / -1; border-left:3px solid var(--confirmed); }
+    .auto-learn-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:6px 0; border-top:1px solid var(--border); }
+    .auto-learn-row:first-child { border-top:none; padding-top:0; }
+    .gh-filter-bar { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+    .gh-filter-btn { padding:4px 11px; border-radius:999px; font-size:12px; font-weight:600; background:var(--surface); border:1px solid var(--border); color:var(--muted); cursor:pointer; }
+    .gh-filter-btn.gh-filter-active { color:var(--accent); border-color:rgba(88, 166, 255, 0.45); background:rgba(88, 166, 255, 0.14); }
+    .gh-scope-pill { display:inline-flex; align-items:center; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:650; border:1px solid var(--border); color:var(--muted); background:var(--surface); }
+    .gh-scope-engineering { color:var(--accent); border-color:rgba(88, 166, 255, 0.35); background:rgba(88, 166, 255, 0.10); }
+    .gh-scope-creative { color:var(--open); border-color:rgba(188, 140, 255, 0.38); background:rgba(188, 140, 255, 0.11); }
+    .gh-scope-all { color:var(--confirmed); border-color:rgba(63, 185, 80, 0.35); background:rgba(63, 185, 80, 0.10); }
+    .gh-remind-on { color:var(--constraints); border-color:rgba(227, 179, 65, 0.45); background:rgba(227, 179, 65, 0.12); }
+    .gh-composer-grid { display:flex; flex-direction:column; gap:8px; padding:12px; margin-bottom:12px; border-radius:var(--radius-md); background:var(--surface); border:1px solid var(--border); }
+    .gh-composer-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .gh-composer-row input:not([type="checkbox"]) { flex:1; min-width:160px; }
+    .gh-composer-input-row { display:flex; align-items:center; gap:8px; flex-wrap:nowrap; }
+    .gh-composer-input-row input:not([type="checkbox"]) { flex:1; min-width:0; }
+    .gh-composer-input-row select { flex-shrink:0; }
+    .gh-remind-toggle { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); cursor:pointer; margin-right:auto; }
+    #gh-search-input { width:100%; }
+    #gh-cards-list { display:flex; flex-direction:column; gap:14px; }
+    #gh-search-results { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+    #gh-completed-tasks-details { margin:10px 0; }
+    #gh-completed-tasks-details summary { cursor:pointer; font-size:12px; color:var(--muted); }
+    #gh-completed-tasks-details[hidden] { display:none; }
+    .btn-danger { color:#ff7b72; border-color:rgba(248, 81, 73, 0.45); background:rgba(248, 81, 73, 0.14); font-weight:650; }
+    .btn-danger:hover:not(:disabled) { background:rgba(248, 81, 73, 0.24); border-color:rgba(248, 81, 73, 0.65); }
+    .btn-danger-outline { color:#f87171; border-color:rgba(248, 81, 73, 0.34); background:rgba(248, 81, 73, 0.08); }
+    .btn-danger-outline:hover:not(:disabled) { color:#ff7b72; border-color:rgba(248, 81, 73, 0.60); background:rgba(248, 81, 73, 0.18); }
+    .mc-modal-backdrop { position:fixed; inset:0; z-index:999; background:rgba(9, 13, 20, 0.72); display:flex; align-items:center; justify-content:center; padding:16px; }
+    .mc-modal-backdrop[hidden] { display:none; }
+    .mc-modal-card { width:min(440px, 100%); background:var(--panel); border:1px solid var(--border-strong); border-radius:var(--radius-lg); padding:18px 20px; box-shadow:0 18px 44px rgba(0, 0, 0, 0.48); display:flex; flex-direction:column; gap:10px; text-align:center; }
+    .mc-modal-card h3 { margin:0; font-size:15px; color:var(--text); }
+    .mc-modal-target { font-size:13px; font-weight:650; color:var(--accent); overflow-wrap:anywhere; }
+    .mc-modal-path { font-size:11.5px; color:var(--muted); font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap:anywhere; }
+    .mc-modal-stats { font-size:12px; color:var(--text); padding:6px 10px; border-radius:var(--radius-md); background:var(--surface); border:1px solid var(--border); }
+    .mc-modal-note { margin:0; font-size:12px; line-height:1.5; color:var(--muted); }
+    .mc-modal-ack { display:inline-flex; align-items:center; justify-content:center; gap:7px; font-size:12px; color:var(--constraints); cursor:pointer; }
+    .mc-modal-ack[hidden] { display:none; }
+    .mc-modal-question { margin:0; font-size:13px; color:var(--text); }
+    .mode-modal-scope-row { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; padding:6px 10px; border-radius:var(--radius-md); background:var(--surface); border:1px solid var(--border); }
+    .mode-modal-scope-row[hidden] { display:none; }
+    .mode-modal-scope-row select { min-height:28px; padding:3px 9px; font-size:12px; }
+    .mode-modal-scope-row select[hidden] { display:none; }
+    .mode-modal-project-check { display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:12px; color:var(--text); cursor:pointer; }
+    .mode-modal-project-check[hidden] { display:none; }
+    .mode-modal-drain-hint { font-size:11.5px; color:var(--muted); line-height:1.45; }
+    .mode-modal-drain-hint[hidden] { display:none; }
+    .mode-modal-degraded-hint { font-size:11.5px; color:var(--constraints); background:rgba(227, 179, 65, 0.12); border:1px solid rgba(227, 179, 65, 0.38); border-radius:var(--radius-md); padding:7px 10px; line-height:1.45; text-align:left; }
+    .mode-modal-degraded-hint[hidden] { display:none; }
+    .mc-modal-actions { display:flex; align-items:center; justify-content:center; gap:10px; margin-top:4px; flex-wrap:wrap; }
+    #rollover-section { padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+    #rollover-section[hidden] { display:none; }
+    .rollover-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .rollover-badges { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .rollover-badge { padding:1px 8px; border-radius:999px; font-size:11px; font-weight:650; color:var(--confirmed); border:1px solid rgba(63, 185, 80, 0.40); background:rgba(63, 185, 80, 0.12); }
+    .rollover-badge[hidden] { display:none; }
+    .rollover-recommend-pill { padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; color:#3fb950; border:1px solid rgba(63, 185, 80, 0.58); background:rgba(63, 185, 80, 0.18); }
+    .rollover-recommend-pill[hidden] { display:none; }
+    .stale-head-badge { padding:1px 8px; border-radius:999px; font-size:10.5px; font-weight:650; color:var(--constraints); border:1px solid rgba(227, 179, 65, 0.46); background:rgba(227, 179, 65, 0.14); }
+    .stale-head-badge[hidden] { display:none; }
+    .stale-head-box { margin:6px 0 8px; padding:7px 9px; border-radius:8px; border:1px solid rgba(227, 179, 65, 0.36); background:rgba(227, 179, 65, 0.08); font-size:11.5px; }
+    .stale-head-box[hidden] { display:none; }
+    .stale-head-box summary { cursor:pointer; font-weight:600; color:var(--constraints); user-select:none; }
+    .stale-head-items { margin-top:6px; display:flex; flex-direction:column; gap:5px; }
+    .stale-head-item { padding:5px 7px; border-radius:6px; background:var(--surface); border:1px solid var(--border); }
+    .stale-head-item-head { display:flex; align-items:center; gap:5px; font-weight:600; color:var(--text); flex-wrap:wrap; }
+    .stale-head-item-body { margin-top:3px; color:var(--muted); line-height:1.4; overflow-wrap:anywhere; }
+    .stale-head-actions { margin-top:6px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    #bg-activity-box { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); display:flex; flex-direction:column; gap:5px; }
+    #bg-activity-box[hidden] { display:none; }
+    .bg-activity-title { font-size:11.5px; font-weight:650; color:var(--muted); }
+    .bg-activity-list { display:flex; flex-direction:column; gap:4px; }
+    .bg-activity-row { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11.5px; padding:4px 7px; border-radius:6px; background:var(--surface); border:1px solid var(--border); }
+    .bg-activity-main { display:inline-flex; align-items:center; gap:6px; min-width:0; overflow-wrap:anywhere; }
+    .bg-act-pill { padding:0 6px; border-radius:999px; font-size:10px; font-weight:700; text-transform:uppercase; flex-shrink:0; }
+    .bg-act-ok { color:var(--confirmed); background:rgba(63, 185, 80, 0.14); border:1px solid rgba(63, 185, 80, 0.35); }
+    .bg-act-skip { color:var(--muted); background:rgba(148, 163, 184, 0.12); border:1px solid var(--border); }
+    .bg-act-warn { color:var(--constraints); background:rgba(227, 179, 65, 0.16); border:1px solid rgba(227, 179, 65, 0.42); }
+    .bg-act-error { color:#ff7b72; background:rgba(248, 81, 73, 0.14); border:1px solid rgba(248, 81, 73, 0.42); }
+    .bg-act-time { font-size:10.5px; color:var(--muted); flex-shrink:0; white-space:nowrap; }
+    .rollover-hint { font-size:11.5px; line-height:1.45; }
+    .rollover-controls { display:flex; align-items:stretch; gap:6px; flex-wrap:wrap; }
+    .rollover-controls select { flex:1 1 100px; min-width:0; max-width:100%; }
+    #rollover-mother-select { flex:2.2 1 165px; }
+    #rollover-target-select { flex:0.8 1 92px; }
+    #rollover-prepare-btn { min-height:31px; padding:5px 10px; }
+    .rollover-tickets { display:flex; flex-direction:column; gap:7px; }
+    .rollover-deliveries-details { margin-top:2px; }
+    .rollover-deliveries-details summary, details.older-sessions summary { cursor:pointer; font-size:12px; color:var(--muted); user-select:none; }
+    .rollover-deliveries-details .rollover-ticket-card { margin-top:6px; }
+    details.older-sessions { margin-top:4px; }
+    .rollover-ticket-card { padding:8px 10px; border-radius:var(--radius-md); background:var(--surface); border:1px solid var(--border); display:flex; flex-direction:column; gap:5px; font-size:12px; }
+    .rollover-ticket-top { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .rollover-ticket-meta { font-size:11.5px; color:var(--muted); overflow-wrap:anywhere; }
+    .rollover-status-pill { padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:650; border:1px solid var(--border); }
+    .rollover-status-ready { color:var(--confirmed); border-color:rgba(63, 185, 80, 0.42); background:rgba(63, 185, 80, 0.12); }
+    .rollover-status-claimed { color:var(--accent); border-color:rgba(88, 166, 255, 0.42); background:rgba(88, 166, 255, 0.12); }
+    .rollover-status-delivered { color:var(--muted); border-color:var(--border); background:var(--bg); }
+    .rollover-hws { font-size:11.5px; color:var(--muted); line-height:1.45; overflow-wrap:anywhere; }
+    #canon-conflicts-banner { display:flex; flex-direction:column; gap:6px; margin-bottom:8px; }
+    #canon-conflicts-banner:empty { display:none; }
+    .canon-conflict-item { padding:8px 10px; border-radius:var(--radius-md); background:rgba(248, 81, 73, 0.10); border:1px solid rgba(248, 81, 73, 0.42); display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; font-size:12px; }
+    .canon-conflict-text { flex:1; min-width:160px; line-height:1.45; overflow-wrap:anywhere; color:var(--text); }
+    .canon-conflict-note { font-size:11px; color:var(--constraints); margin-top:2px; }
+    .canon-conflict-actions { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; }
+    #corrections-section { padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+    #corrections-section[hidden], #correction-composer[hidden], #corrections-pending-box[hidden], #corrections-blocked-hint[hidden], #corrections-history-details[hidden], #corr-pending-link[hidden] { display:none; }
+    .corr-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .corr-head-left { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .corr-badge { padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:650; border:1px solid var(--border); }
+    .corr-badge[hidden] { display:none; }
+    .corr-badge-active { color:var(--confirmed); border-color:rgba(63, 185, 80, 0.42); background:rgba(63, 185, 80, 0.12); }
+    .corr-badge-conflict { color:#ff7b72; border-color:rgba(248, 81, 73, 0.52); background:rgba(248, 81, 73, 0.16); }
+    .corr-badge-pending { color:var(--constraints); border-color:rgba(227, 179, 65, 0.46); background:rgba(227, 179, 65, 0.14); }
+    .corr-composer { display:flex; flex-direction:column; gap:7px; padding:10px; border-radius:var(--radius-md); background:var(--surface); border:1px solid var(--border); }
+    .corr-composer-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .corr-composer-row select { flex:1 1 110px; min-width:0; }
+    .corr-composer input { width:100%; box-sizing:border-box; }
+    .corr-composer-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
+    .corr-pending-link { display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; color:var(--constraints); padding:4px 7px; border-radius:6px; background:rgba(227, 179, 65, 0.10); border:1px solid rgba(227, 179, 65, 0.35); }
+    .corr-pending-box { display:flex; flex-direction:column; gap:6px; padding:8px 10px; border-radius:var(--radius-md); background:rgba(227, 179, 65, 0.10); border:1px solid rgba(227, 179, 65, 0.38); font-size:11.5px; }
+    .corr-pending-head { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+    .corr-pending-row { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; padding-top:4px; border-top:1px solid rgba(227, 179, 65, 0.22); }
+    .corr-pending-text { flex:1; min-width:140px; color:var(--text); overflow-wrap:anywhere; }
+    .corr-list { display:flex; flex-direction:column; gap:7px; }
+    .corr-item { padding:8px 10px; border-radius:var(--radius-md); background:var(--surface); border:1px solid var(--border); display:flex; flex-direction:column; gap:5px; font-size:12px; }
+    .corr-item-conflicted { border-color:rgba(248, 81, 73, 0.55); background:rgba(248, 81, 73, 0.08); }
+    .corr-item-pending { border-color:rgba(227, 179, 65, 0.50); background:rgba(227, 179, 65, 0.08); }
+    .corr-item-top { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+    .corr-item-meta { display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:11px; color:var(--muted); }
+    .corr-claim { font-weight:600; color:var(--text); overflow-wrap:anywhere; line-height:1.4; }
+    .corr-quote { font-size:11.5px; color:var(--muted); overflow-wrap:anywhere; padding-left:7px; border-left:2px solid var(--border-strong); line-height:1.4; }
+    .corr-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .corr-blocked-hint { font-size:11px; color:var(--muted); }
+    #corrections-history-details summary { cursor:pointer; font-size:11.5px; color:var(--muted); user-select:none; }
+    .corr-history-row { margin-top:5px; padding:6px 8px; border-radius:6px; background:var(--bg); border:1px solid var(--border); font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
   </style>
 </head>
 <body>
   <header id="memcard-header">
-    <div class="brand-group">
-      <div class="brand-mark" aria-hidden="true">MC</div>
-      <div class="brand-text">
-        <h1 id="title-main">MemCard White-Box Panel</h1>
-        <div id="handoff-trail" class="muted">Cross-Harness Memory Ledger</div>
+    <div class="header-inner">
+      <div class="header-top-row">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">MC</div>
+          <div class="brand-text">
+            <h1 id="title-main">MemCard White-Box Panel</h1>
+            <div id="handoff-trail" class="muted">Cross-Harness Memory Ledger</div>
+          </div>
+        </div>
+        <div id="header-controls">
+          <span id="sync-pill" role="status" hidden></span>
+          <label class="header-field"><span id="card-lang-label"></span>
+            <select id="card-lang-select">
+              <option value="auto" id="card-auto">Follow conversation</option>
+              <option value="zh">中文</option><option value="en">English</option>
+            </select>
+          </label>
+          <button id="refresh-btn" type="button">Refresh</button>
+          <button id="restart-daemon-btn" type="button">Restart Daemon</button>
+          <button id="diagnostics-btn" type="button">Diagnostics</button>
+          <span id="budget-badge">balanced</span>
+          <button id="mode-toggle-btn" type="button" class="mode-toggle-btn" hidden>Pro</button>
+          <button id="lang-toggle" type="button" title="Switch Language / 切换中英文">中文</button>
+        </div>
       </div>
-    </div>
-    <div id="header-controls">
-      <label id="follow-label"><input id="auto-follow-toggle" type="checkbox"> <span id="follow-text">Auto-follow</span></label>
-      <select id="project-select" aria-label="Project"></select>
-      <button id="rename-project" class="btn-sm"></button>
-      <span id="rename-controls" hidden>
-        <input id="rename-input" maxlength="80" aria-label="Project alias">
-        <button id="rename-save" class="btn-sm"></button>
-        <button id="rename-cancel" class="btn-sm"></button>
-      </span>
-      <select id="branch-select" aria-label="Branch"></select>
-      <span id="sync-pill" role="status" hidden></span>
-      <label><span id="card-lang-label"></span>
-        <select id="card-lang-select">
-          <option value="auto" id="card-auto">Follow conversation</option>
-          <option value="zh">中文</option><option value="en">English</option>
-        </select>
-      </label>
-      <button id="refresh-btn" type="button">Refresh</button>
-      <button id="diagnostics-btn" type="button">Diagnostics</button>
-      <span id="budget-badge">balanced</span>
-      <button id="lang-toggle" type="button" title="Switch Language / 切换中英文">中文</button>
+      <div id="project-header-controls" class="header-project-bar">
+        <label id="follow-label"><input id="auto-follow-toggle" type="checkbox"> <span id="follow-text">Auto-follow</span></label>
+        <div class="header-cluster">
+          <select id="project-select" aria-label="Project"></select>
+          <button id="rename-project" type="button" class="btn-sm"></button>
+          <button id="delete-project" type="button" class="btn-sm btn-danger-outline"></button>
+          <span id="rename-controls" hidden>
+            <input id="rename-input" maxlength="80" aria-label="Project alias">
+            <button id="rename-save" type="button" class="btn-sm btn-primary"></button>
+            <button id="rename-cancel" type="button" class="btn-sm"></button>
+          </span>
+        </div>
+        <div class="header-cluster">
+          <select id="branch-select" aria-label="Branch"></select>
+          <label id="profile-label"><span id="profile-label-text">Profile</span>
+            <select id="project-profile-select" class="profile-select profile-engineering" aria-label="Project profile">
+              <option value="engineering" id="profile-opt-engineering">Engineering</option>
+              <option value="creative" id="profile-opt-creative">Creative</option>
+              <option value="general" id="profile-opt-general">General</option>
+            </select>
+          </label>
+        </div>
+      </div>
     </div>
   </header>
 
+  <nav id="workspace-nav" role="tablist">
+    <button id="view-tab-project" type="button" class="view-tab view-tab-active">Project</button>
+    <button id="view-tab-global" type="button" class="view-tab">Global Hub</button>
+  </nav>
+
   <div id="build-warning" role="status" hidden></div>
+  <div id="mcp-drift-warning" role="status" hidden></div>
   <div id="notice" role="status"></div>
 
   <div id="conflict-bar"></div>
@@ -708,24 +1008,94 @@
     <pre id="diagnostics-bundle-pre" hidden></pre>
     <div id="diagnostics-list"></div>
   </section>
-  <main>
+  <main id="project-view">
     <aside>
       <section class="card" id="pinned-canon-panel">
         <div class="panel-head">
-          <h2 id="title-canon">Pinned Canon</h2>
-          <span class="panel-sub" id="sub-canon">项目永久红线</span>
+          <div class="panel-title-stack">
+            <h2 id="title-canon">Pinned Canon</h2>
+            <span class="panel-sub" id="sub-canon">项目永久红线</span>
+          </div>
+          <button id="open-global-hub-btn" type="button" class="btn-sm btn-accent">Global Hub ↗</button>
         </div>
         <div id="pin-proposals-banner"></div>
+        <div id="canon-conflicts-banner"></div>
         <textarea id="pinned-canon-editor" rows="7" placeholder="- 添加项目级永久红线规则..."></textarea>
         <div class="panel-footer" id="pinned-canon-footer"></div>
       </section>
 
+      <section class="card" id="corrections-section" hidden>
+        <div class="corr-head">
+          <div class="corr-head-left">
+            <strong id="title-corrections">Active Corrections</strong>
+            <span id="corr-active-badge" class="corr-badge corr-badge-active" hidden></span>
+            <span id="corr-conflict-badge" class="corr-badge corr-badge-conflict" hidden></span>
+            <span id="corr-pending-badge" class="corr-badge corr-badge-pending" hidden></span>
+          </div>
+          <button id="corr-toggle-composer" type="button" class="btn-sm btn-accent">+ Add Correction</button>
+        </div>
+        <div id="correction-composer" class="corr-composer" hidden>
+          <div class="corr-composer-row">
+            <select id="corr-action" aria-label="Correction action">
+              <option value="replace" id="corr-opt-replace">Replace</option>
+              <option value="invalidate" id="corr-opt-invalidate">Invalidate only</option>
+              <option value="restore" id="corr-opt-restore">Restore</option>
+            </select>
+            <select id="corr-scope" aria-label="Correction scope">
+              <option value="branch" id="corr-opt-branch">This branch</option>
+              <option value="project" id="corr-opt-project">Whole project</option>
+            </select>
+          </div>
+          <input id="corr-old" placeholder="Old claim to invalidate / replace...">
+          <input id="corr-new" placeholder="New replacement claim...">
+          <input id="corr-quote" placeholder="Optional verbatim user quote / note...">
+          <div id="corr-pending-link" class="corr-pending-link" hidden></div>
+          <div class="corr-composer-actions">
+            <button id="corr-cancel-btn" type="button" class="btn-sm btn-ghost">Cancel</button>
+            <button id="corr-submit-btn" type="button" class="btn-sm btn-primary">Save Correction</button>
+          </div>
+        </div>
+        <div id="corrections-pending-box" class="corr-pending-box" hidden></div>
+        <div id="corrections-list" class="corr-list"></div>
+        <div id="corrections-blocked-hint" class="corr-blocked-hint" hidden></div>
+        <details id="corrections-history-details" hidden></details>
+      </section>
+
+      <section class="card" id="rollover-section" hidden>
+        <div class="rollover-head">
+          <strong id="rollover-title">Clean Rollover</strong>
+          <span class="rollover-badges">
+            <span id="rollover-recommend-pill" class="rollover-recommend-pill" hidden></span>
+            <span id="rollover-badge" class="rollover-badge" hidden></span>
+          </span>
+        </div>
+        <div id="rollover-controls" class="rollover-controls">
+          <select id="rollover-mother-select" aria-label="Source session"></select>
+          <select id="rollover-target-select" aria-label="Target host">
+            <option value="any" id="rollover-opt-any">Any host</option>
+            <option value="antigravity">Antigravity</option>
+            <option value="claude_code">Claude Code</option>
+            <option value="codex">Codex</option>
+          </select>
+          <button id="rollover-prepare-btn" type="button" class="btn-sm btn-accent">Prepare Rollover</button>
+        </div>
+        <div id="rollover-hint" class="rollover-hint muted"></div>
+        <div id="rollover-tickets-list" class="rollover-tickets"></div>
+      </section>
+
       <section class="card" id="branch-head-panel">
         <div class="panel-head">
-          <h2 id="title-head">Branch HEAD &amp; Open Tasks</h2><span id="task-count" class="panel-sub"></span>
-          <span class="panel-sub" id="sub-head">交接状态</span>
+          <div class="panel-title-stack">
+            <h2 id="title-head">Branch HEAD &amp; Open Tasks</h2>
+            <span class="panel-head-meta">
+              <span class="panel-sub" id="sub-head">交接状态</span>
+              <span id="task-count" class="panel-sub"></span>
+              <span id="stale-head-badge" class="stale-head-badge" hidden></span>
+            </span>
+          </div>
         </div>
         <div id="head-owner-meta" class="muted"></div>
+        <details id="stale-head-details" class="stale-head-box" hidden></details>
         <textarea id="head-state-editor" rows="4" placeholder="当前分支进度摘要..."></textarea>
         <div class="panel-footer" id="head-state-footer"></div>
         <ul id="open-tasks-list"></ul>
@@ -742,22 +1112,30 @@
       </section>
       <section class="card" id="rhythm-quota-panel">
         <div class="panel-head">
-          <h2 id="title-rhythm">Rhythm &amp; Quota White-Box</h2>
-          <span class="panel-sub" id="sub-rhythm">节奏与额度</span>
+          <div class="panel-title-stack">
+            <h2 id="title-rhythm">Rhythm &amp; Quota White-Box</h2>
+            <span class="panel-sub" id="sub-rhythm">节奏与额度</span>
+          </div>
           <button id="bootstrap-btn" class="btn-accent btn-sm">Import History</button>
         </div>
         <div id="bootstrap-panel" hidden></div>
         <div id="bootstrap-result" role="status" hidden></div>
         <div id="rhythm-status" class="rhythm-list muted">Loading...</div>
         <div id="quota-status" class="muted">Loading...</div>
+        <div id="bg-activity-box" hidden>
+          <div id="bg-activity-title" class="bg-activity-title"></div>
+          <div id="bg-activity-list" class="bg-activity-list"></div>
+        </div>
       </section>
     </aside>
 
     <section>
       <section class="card" id="recall-search-panel">
         <div class="panel-head">
-          <h2 id="title-recall">Universal Ledger Search</h2>
-          <span class="panel-sub" id="sub-recall">当前项目与分支</span>
+          <div class="panel-title-stack">
+            <h2 id="title-recall">Universal Ledger Search</h2>
+            <span class="panel-sub" id="sub-recall">当前项目与分支</span>
+          </div>
         </div>
         <input id="recall-query-input" type="search" placeholder="搜索红线、HEAD、待办、冻结卡与活跃对话…" />
         <div id="recall-results"></div>
@@ -765,15 +1143,194 @@
 
       <section class="card" id="cards-timeline-panel">
         <div class="panel-head">
-          <h2 id="title-cards">Frozen 4-Slot Cards Timeline</h2>
-          <select id="harness-filter" aria-label="Host"></select>
-          <select id="session-filter" aria-label="Session"></select>
-          <span class="panel-sub" id="sub-cards">永久冻结 · 支持热加载编辑</span>
+          <div class="panel-title-stack">
+            <h2 id="title-cards">Frozen 4-Slot Cards Timeline</h2>
+            <span class="panel-sub" id="sub-cards">永久冻结 · 支持热加载编辑</span>
+          </div>
+          <span class="panel-head-meta">
+            <select id="harness-filter" aria-label="Host"></select>
+            <select id="session-filter" aria-label="Session"></select>
+          </span>
         </div>
         <div id="cards-list" class="muted">No cards loaded yet.</div>
       </section>
     </section>
   </main>
+
+  <section id="global-hub-view" hidden>
+    <section class="card" id="global-hub-bar">
+      <div class="gh-bar-head">
+        <h2 id="gh-title">Global Memory Hub</h2>
+        <div id="gh-subtitle" class="muted"></div>
+      </div>
+      <div class="gh-bar-controls">
+        <div class="gh-filter-bar" id="gh-scope-filters">
+          <button id="gh-filter-all" type="button" class="gh-filter-btn gh-filter-active">All</button>
+          <button id="gh-filter-engineering" type="button" class="gh-filter-btn">Engineering</button>
+          <button id="gh-filter-creative" type="button" class="gh-filter-btn">Creative</button>
+          <button id="gh-filter-general" type="button" class="gh-filter-btn">General</button>
+        </div>
+        <div id="gh-stats" class="panel-sub"></div>
+      </div>
+    </section>
+
+    <section class="card" id="global-auto-banner" hidden>
+      <div class="panel-head">
+        <div class="panel-title-stack">
+          <h2 id="gh-auto-title">Auto-Learned Across Projects</h2>
+          <span class="panel-sub" id="gh-auto-sub"></span>
+        </div>
+      </div>
+      <div id="global-auto-list"></div>
+    </section>
+
+    <aside>
+      <section class="card" id="gh-canon-card">
+        <div class="panel-head">
+          <div class="panel-title-stack">
+            <h2 id="gh-canon-title">Global Preferences &amp; Canon</h2>
+            <span class="panel-sub" id="gh-canon-sub">~/.memcard/global_canon.md</span>
+          </div>
+        </div>
+        <div id="gh-canon-note" class="global-canon-note"></div>
+        <div id="gh-canon-scopes" class="global-scope-bar">
+          <button id="gh-scope-all" type="button" class="scope-chip scope-chip-active">## all</button>
+          <button id="gh-scope-engineering" type="button" class="scope-chip">## engineering</button>
+          <button id="gh-scope-creative" type="button" class="scope-chip">## creative</button>
+          <button id="gh-scope-general" type="button" class="scope-chip">## general</button>
+        </div>
+        <textarea id="gh-canon-editor" rows="10"></textarea>
+        <div id="gh-canon-meter" class="global-canon-meter"></div>
+        <details id="gh-effective-details">
+          <summary id="gh-effective-summary"></summary>
+          <pre id="gh-effective-preview"></pre>
+        </details>
+        <div class="panel-footer" id="gh-canon-footer"></div>
+      </section>
+
+      <section class="card" id="gh-tasks-card">
+        <div class="panel-head">
+          <div class="panel-title-stack">
+            <h2 id="gh-tasks-title">Global Open Tasks &amp; Reminders</h2>
+            <span class="panel-head-meta">
+              <span id="gh-task-count" class="panel-sub"></span>
+              <span id="gh-remind-count" class="panel-sub"></span>
+            </span>
+          </div>
+        </div>
+        <div id="gh-tasks-hint" class="global-canon-note"></div>
+        <ul id="gh-open-tasks-list"></ul>
+        <details id="gh-completed-tasks-details" hidden></details>
+        <div class="gh-composer-grid" id="gh-task-composer">
+          <div class="gh-composer-input-row">
+            <input id="gh-new-task" placeholder="Add global task or reminder..." aria-label="Global task">
+            <select id="gh-task-scope" aria-label="Global task scope">
+              <option value="all" id="gh-tscope-all">All</option>
+              <option value="engineering" id="gh-tscope-engineering">Engineering</option>
+              <option value="creative" id="gh-tscope-creative">Creative</option>
+              <option value="general" id="gh-tscope-general">General</option>
+            </select>
+            <select id="gh-task-priority" aria-label="Global task priority">
+              <option value="P0">P0</option>
+              <option value="P1" selected>P1</option>
+              <option value="P2">P2</option>
+            </select>
+          </div>
+          <div class="gh-composer-row" id="gh-task-composer-actions">
+            <label class="gh-remind-toggle">
+              <input id="gh-task-remind" type="checkbox">
+              <span id="gh-remind-label">Remind across projects</span>
+            </label>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <section>
+      <section class="card" id="gh-search-card">
+        <div class="panel-head">
+          <div class="panel-title-stack">
+            <h2 id="gh-search-title">Global Memory Search</h2>
+            <span class="panel-sub" id="gh-search-sub"></span>
+          </div>
+        </div>
+        <input id="gh-search-input" type="search" placeholder="Search global preferences, tasks, and memory cards..." />
+        <div id="gh-search-results"></div>
+      </section>
+
+      <section class="card" id="gh-cards-card">
+        <div class="panel-head">
+          <div class="panel-title-stack">
+            <h2 id="gh-cards-title">Global 4-Slot Memory Cards</h2>
+            <span id="gh-cards-sub" class="panel-sub"></span>
+          </div>
+          <button id="gh-new-card-toggle" type="button" class="btn-accent btn-sm">+ New Global Card</button>
+        </div>
+        <div id="gh-card-composer" class="gh-composer-grid" hidden>
+          <div class="gh-composer-row">
+            <select id="gh-card-scope" aria-label="Global card scope">
+              <option value="all" id="gh-cscope-all">All</option>
+              <option value="engineering" id="gh-cscope-engineering">Engineering</option>
+              <option value="creative" id="gh-cscope-creative">Creative</option>
+              <option value="general" id="gh-cscope-general">General</option>
+            </select>
+            <input id="gh-card-topic" placeholder="Card topic (e.g. Personal coding workflow / Novel worldbuilding)...">
+          </div>
+          <div class="slot-grid">
+            <div class="slot-box slot-confirmed"><label><span id="gh-lbl-confirmed">Confirmed</span><textarea id="gh-card-confirmed" rows="3"></textarea></label></div>
+            <div class="slot-box slot-constraints"><label><span id="gh-lbl-constraints">Constraints</span><textarea id="gh-card-constraints" rows="3"></textarea></label></div>
+            <div class="slot-box slot-rejected"><label><span id="gh-lbl-rejected">Rejected</span><textarea id="gh-card-rejected" rows="2"></textarea></label></div>
+            <div class="slot-box slot-open_questions"><label><span id="gh-lbl-open">Open Questions</span><textarea id="gh-card-open" rows="2"></textarea></label></div>
+          </div>
+          <input id="gh-card-entities" placeholder="Entities (comma-separated, optional)">
+          <div class="panel-footer" id="gh-card-composer-footer"></div>
+        </div>
+        <div id="gh-cards-list" class="muted">No global memory cards yet.</div>
+      </section>
+    </section>
+  </section>
+
+  <div id="delete-project-modal" class="mc-modal-backdrop" hidden>
+    <div id="delete-project-dialog" class="mc-modal-card" role="dialog" aria-modal="true">
+      <h3 id="delete-project-title"></h3>
+      <div id="delete-project-target" class="mc-modal-target"></div>
+      <div id="delete-project-path" class="mc-modal-path"></div>
+      <div id="delete-project-stats" class="mc-modal-stats"></div>
+      <p id="delete-project-safe-note" class="mc-modal-note"></p>
+      <label id="delete-project-ack-row" class="mc-modal-ack" hidden>
+        <input id="delete-project-ack" type="checkbox">
+        <span id="delete-project-ack-text"></span>
+      </label>
+      <div class="mc-modal-actions">
+        <button id="delete-project-confirm" type="button" class="btn-sm btn-danger"></button>
+        <button id="delete-project-cancel" type="button" class="btn-sm"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mode-switch-modal" class="mc-modal-backdrop" hidden>
+    <div id="mode-switch-dialog" class="mc-modal-card" role="dialog" aria-modal="true">
+      <h3 id="mode-modal-title"></h3>
+      <p id="mode-modal-question" class="mc-modal-question"></p>
+      <div id="mode-modal-scope-row" class="mode-modal-scope-row">
+        <select id="mode-modal-harness" aria-label="Harness">
+          <option value="antigravity">Antigravity</option>
+          <option value="claude_code">Claude Code</option>
+          <option value="codex">Codex</option>
+        </select>
+        <label id="mode-modal-project-label" class="mode-modal-project-check">
+          <input id="mode-modal-project-only" type="checkbox">
+          <span id="mode-modal-project-text"></span>
+        </label>
+      </div>
+      <div id="mode-modal-degraded-hint" class="mode-modal-degraded-hint" hidden></div>
+      <div id="mode-modal-drain-hint" class="mode-modal-drain-hint" hidden></div>
+      <div class="mc-modal-actions">
+        <button id="mode-modal-confirm" type="button" class="btn-sm btn-primary"></button>
+        <button id="mode-modal-cancel" type="button" class="btn-sm"></button>
+      </div>
+    </div>
+  </div>
 
   <script>
     // LOCKED TRANSPORT ABSTRACTION:
@@ -788,7 +1345,78 @@
         follow:'自动跟随',followed:'已切换到 ',user:'用户',assistant:'AI',zeroCards:'0 卡',estimated:'估算',configured:'配置',recommend:'已达建议折叠线。',empty:'暂无内容', loading:'加载中…', nativeHint:'可在聊天中调用 memcard_commit_card 免 Key 封包，或配置 BYOK/Ollama 自动折叠。',
         reloadPage:"后端已更新。请重新加载页面以使用新版面板。",
         drift:"守护进程版本较旧。请运行 memcard daemon restart 加载最新后端。",
+        restartBtn:'重启服务', restartNowBtn:'一键重启服务', reloadNowBtn:'立即刷新页面',
+        restartingNotice:'正在安全重启后台服务…',
+        restartedNotice:'后台服务已重启并加载最新后端',
+        restartedEmbeddedNotice:'后台服务已重启（最新后端已生效；如界面结构更新可重开侧边栏）',
+        restartedMcpDriftNotice:'后台服务已重启；但 MCP 进程由宿主托管，需在宿主重载插件或重开窗口才能消除上方版本落后提示',
+        restartTimeoutNotice:'已发送重启请求，服务仍在启动中，请稍候点击刷新',
         rename:'重命名', save:'保存', cancel:'取消', alias:'留空恢复目录名', sync:'AI 同步中…', cardLang:'卡片语言', auto:'跟随对话', refresh:'刷新',
+        deleteProject:'删除', deleteProjectTitle:'删除项目记忆槽位',
+        deleteProjectSafeNote:'仅删除 MemCard 中的该项目记忆与账本索引，绝不触碰你磁盘上的项目源码文件。',
+        deleteProjectEmptyStats:'空记忆槽位（0 张卡 · 0 待办 · 0 活跃轮）',
+        deleteProjectStats:(c,tk,tr)=>c+' 张冻结卡 · '+tk+' 条待办 · '+tr+' 轮活跃对话',
+        deleteProjectAck:'我确认清除该项目在 MemCard 中保存的记忆数据',
+        deleteProjectConfirm:'确认删除槽位',
+        deletedProjectNotice:name=>'已删除项目记忆槽位：'+name,
+        olderSessions:n=>'展开其余 '+n+' 个历史会话',
+        deliveries:n=>'最近送达（'+n+'）',
+        rolloverTitle:'定向无损换舱',
+        rolloverHint:'请在 15 分钟内打开目标宿主的新对话并发送第一条消息，接续工作现场与未封尾轮。',
+        rolloverAnyHost:'任意宿主',
+        rolloverPrepareBtn:'准备换舱',
+        rolloverPreparing:'正在准备换舱票据…',
+        rolloverPrepared:id=>'已生成换舱票据 '+id+' — 在目标宿主新开对话并发送第一条消息即可接力',
+        rolloverCancelBtn:'取消票据',
+        rolloverCancelled:'已取消换舱票据',
+        rolloverNoSession:'当前分支暂无可接力会话',
+        rolloverStatusReady:'待认领', rolloverStatusClaimed:'已认领', rolloverStatusDelivered:'已送达',
+        rolloverExpires:'有效至 ',
+        rolloverActiveCount:n=>n+' 张在途票据',
+        rolloverHwsFiles:n=>'变更文件 '+n+' 个',
+        rolloverHwsErrors:n=>'未解报错 '+n+' 条',
+        projectProfile:'项目属性', profileEngineering:'工程', profileCreative:'创作', profileGeneral:'通用', profileActive:'当前生效', profileSaved:'项目属性已切换为 ',
+        modeBtnPro:'增强模式', modeBtnStandard:'普通模式', modeBtnDegraded:'增强(降级)',
+        modeEnableTitle:'警告：增强模式可能消耗更多 Token。',
+        modeEnableQuestion:'确认开启吗？',
+        modeDisableTitle:'切回后将不再自动深度整理记忆，也不再提醒换新对话。',
+        modeDisableQuestion:'确定切回普通模式吗？',
+        modeConfirmYes:'确认',
+        modeOnlyThisProject:'仅当前项目',
+        modeDrainHint:n=>n+' 个在途封卡将安全完成后收口。',
+        modeSwitchedPro:(h,p)=>h+' 已切换为增强模式'+(p?'（仅当前项目）':''),
+        modeSwitchedStd:(h,p)=>h+' 已切回普通模式'+(p?'（仅当前项目）':''),
+        modeSwitchedDegraded:(h,r,fix)=>h+' 已配置增强模式但当前已降级为普通模式（'+r+'）。'+fix,
+        modeDegradedDetail:(r,fix)=>'当前已降级为普通模式：'+r+' · 修复建议：'+fix,
+        modeReasonBackend:'后台 CLI / BYOK 模型不可用',
+        modeFixBackend:'运行 memcard doctor 检查同宿主 CLI 登录状态，或配置 BYOK/Ollama。',
+        modeReasonApp:'Codex 子代理模式需要 --app 接入',
+        modeFixApp:'运行 memcard init --codex --app 后重启 Codex，或恢复 silent_cli_primary。',
+        modeReasonGate0:'Claude Code 仅支持 silent_cli_primary 后台模式',
+        modeFixGate0:'在 ~/.memcard/config.yaml 将 claude_code 执行器设为 silent_cli_primary。',
+        modeFixGeneric:'运行 memcard doctor 排查环境或切回普通模式。',
+        mcpDrift:(mcp,daemon)=>'MCP 进程版本落后（MCP '+mcp+' ≠ Daemon '+daemon+'），「重启服务」仅重启后台 Daemon，请重载宿主插件或重开窗口以刷新工具 Schema。',
+        staleHeadBadge:n=>'Stale-HEAD · '+n+' 未同步',
+        staleHeadSummary:n=>'查看 '+n+' 张未同步新卡摘要（新窗交接自动补齐）',
+        staleHeadSyncBtn:'同步到 HEAD',
+        staleHeadAutoNote:'后台只归档卡不改待办；单宿主空闲时自动同步，也可立即一键同步',
+        staleHeadSyncedNotice:'已将未同步卡片摘要同步到 Branch HEAD。',
+        staleHeadReview:'未同步。请核对最新卡片和纠错记录，必要时手工编辑 HEAD。',
+        staleHeadCurrent:'HEAD 已是最新，无需同步。',
+        staleHeadPreview:'即将写入 HEAD 的摘要',
+        staleHeadDirtyNotice:'HEAD 输入框有未保存草稿，请先点「保存 HEAD」或恢复后再同步。',
+        rolloverRecommendPill:'建议无损换舱 (≥120K / 65%)',
+        bgActivityTitle:'最近后台活动（白盒流）',
+        actLabels:{
+          silent_fold_gate:'语义判定', silent_fold_skipped:'后台跳过', silent_fold_error:'后台异常',
+          consolidation:'封卡落盘', native_nudge:'派发提醒', native_commit:'原生封卡',
+          lease_committed:'子代理封卡', lease_validation_rejected:'坏卡拒收',
+          auto_relay_autofold:'换舱补封', sweeper_lease_issued:'扫尾租约',
+          cross_host_delta_injected:'增量回传', canon_synced:'红线同步',
+          head_auto_synced:'HEAD同步', head_manual_synced:'HEAD手动同步',
+          rollover_hint:'换舱提醒', fold_failed:'封卡失败',
+        },
+        modeScopeProject:'仅当前项目', modeScopeHarness:'宿主默认', modeScopeDefault:'默认',
         context:'当前分支上下文', writer:'最后写入', all:'全部宿主', sessions:'全部会话',
         target:'目标轮数', cap:'正文阈值', driver:'后台驱动', main:'会话累计计费 Token', current:'当前上下文',
         preserved:'你刚才编辑的草稿已保留，未被覆盖', restore:'恢复到输入框',
@@ -804,6 +1432,46 @@
         titleMain: 'MemCard 白盒记忆面板',
         titleCanon: 'Pinned Canon',
         subCanon: '项目永久红线',
+        subGlobalCanon: '跨项目个人偏好',
+        tabProjectCanon: '项目红线',
+        tabGlobalCanon: '全局偏好',
+        globalNote: '跨项目 / 跨宿主白盒偏好（~/.memcard/global_canon.md）· 支持自动收录跨项目重复偏好、对话口头增删与手动编辑 · 冲突时项目红线优先。',
+        globalPlaceholder: '## all\n- 回复精简直接\n\n## engineering\n- 变更保持最小 diff 与确定性测试\n\n## creative\n- 跨章节保持人物声线一致',
+        saveGlobalCanon: '保存全局偏好',
+        openGlobalHub: '打开全局空间 ↗',
+        viewProject: '项目记忆', viewGlobal: '全局空间',
+        ghTitle: '全局记忆空间 · Global Hub',
+        ghSubtitle: '跨项目偏好、全局待办提醒与冷存 4 槽记忆卡（平时冷存 0 额外 Token；支持跨项目自动收录、对话口头增删与白盒手改）',
+        ghScopeAll: '全部', ghScopeEngineering: '工程', ghScopeCreative: '创作', ghScopeGeneral: '通用',
+        ghAutoTitle: '待确认的跨项目提议（未确认绝不写入全局偏好）',
+        ghAutoSub: '检测到跨项目反复出现的通用个人偏好，请人工确认后收录',
+        ghAutoKeep: '收录到全局', ghAutoUndo: '忽略并拉黑',
+        ghCanonTitle: '全局偏好与红线',
+        ghTasksTitle: '全局待办与跨项目提醒',
+        ghTasksHint: '勾选「跨项目提醒」的高优待办（最多 20 条）会在各项目启动时轻提醒，其余安静留在全局板。',
+        ghNewTaskPlaceholder: '新增全局待办或提醒…',
+        ghRemindLabel: '跨项目提醒',
+        ghRemindOn: '🔔 提醒中', ghRemindOff: '🔕 静默',
+        ghSearchTitle: '全局空间即时检索',
+        ghSearchSub: '偏好 · 全局待办 · 全局 4 槽卡',
+        ghSearchPlaceholder: '搜索全局偏好、待办与记忆卡…',
+        ghCardsTitle: '全局 4 槽记忆卡（冷存按需召回）',
+        ghCardsSub: '默认 0 Token 注入 · 随时查阅/附加',
+        ghNewCardBtn: '+ 封存新全局卡', ghHideNewCardBtn: '收起新建表单',
+        ghCreateCardBtn: '封存全局卡', ghDeleteCardBtn: '擦除卡片',
+        ghCardTopicPlaceholder: '卡片主题（如：个人工作流规范 / 长篇世界观总纲）…',
+        ghCardEntitiesPlaceholder: '关键实体（逗号分隔，可选）',
+        ghNoCards: '当前分类下还没有全局记忆卡（可手动新建、提升项目卡，或直接对 AI 说封存全局卡）',
+        copyToGlobal: '✨ 精馏到全局',
+        distillingGlobal: '正在精馏提取跨项目通用经验…',
+        distilledLlm: id => '✨ 已由同宿主 LLM 精馏为全局记忆卡 ' + id,
+        distilledAttach: '✨ 已将严格普适性精馏指令附到下条对话消息，发送后由当前宿主主模型评估是否值得写入全局空间',
+        distilledLocal: id => '✨ 已按本地严格规则精馏为全局记忆卡 ' + id + '（在侧边栏 MCP App 或配置同宿主 CLI/BYOK 可启用 LLM 精馏）',
+        distilledSkipped: r => '已跳过写入全局：' + (r || '本卡以当前项目具体实现为主，未提炼出足够普适的跨项目经验'),
+        ghSourceLabels: {manual:'手动', ai:'AI 对话', promoted:'项目提升', distilled:'精馏', auto:'自动收录'},
+        globalEffectiveTitle: (prof, n) => '当前项目实际生效（' + prof + '）· ' + n + ' 条',
+        globalOverLimit: '超出限长（请精简后再保存）',
+        globalEmpty: '当前项目属性下无生效全局偏好',
         canonPlaceholder: '- 添加项目级永久红线规则...',
         saveCanon: '保存红线',
         titleHead: 'Branch HEAD & 待办事项',
@@ -821,6 +1489,51 @@
         recallPlaceholder: '搜索红线、HEAD、待办、冻结卡与活跃对话…',
         titleCards: '冻结 4 槽卡片时间线',
         subCards: '永久冻结 · 支持热加载编辑',
+        corrTitle: '跨卡纠错管理',
+        corrAddBtn: '+ 新增纠错',
+        corrHideBtn: '收起表单',
+        corrSaveBtn: '提交纠错',
+        corrActionReplace: '替换（旧 → 新）',
+        corrActionInvalidate: '仅作废（无替代值）',
+        corrActionRestore: '恢复旧方案',
+        corrScopeBranch: '当前分支',
+        corrScopeProject: '整个项目',
+        corrScopeSession: '当前会话',
+        corrOldPlaceholder: '被否决/替换的旧结论（必填）…',
+        corrNewPlaceholder: '替代的新结论（替换时必填）…',
+        corrQuotePlaceholder: '完整原话或说明（可选）…',
+        corrEmpty: '暂无生效纠错 — 点击「+ 新增纠错」可作废、替换或恢复历史结论',
+        corrActiveBadge: n => n + ' 生效',
+        corrConflictBadge: n => n + ' 待裁决冲突',
+        corrPendingBadge: n => n + ' 待确认暂存',
+        corrStatusActive: '生效中',
+        corrStatusConflicted: '待用户裁决',
+        corrStatusPending: '待确认',
+        corrStatusSuperseded: '已被取代',
+        corrStatusReverted: '已撤回',
+        corrNoReplacement: '已否决（替代值尚未确认，禁止自行推断）',
+        corrConfirmBtn: '采纳此项',
+        corrRetractBtn: '撤回',
+        corrSyncCanonBtn: '一键同步红线',
+        corrPendingTitle: '未确认 Hook 暂存（10 分钟自动过期，绝不自动转正）',
+        corrPrefillBtn: '载入表单',
+        corrClearPendingBtn: '清空暂存',
+        corrPendingLinked: id => '已关联暂存输入 ' + id.slice(0, 8) + '（提交后自动核销）',
+        corrUnlinkPending: '取消关联',
+        corrCanonConflictBanner: (oldVal, newVal) => newVal
+          ? '红线冲突：现行纠错已将「' + oldVal + '」改为「' + newVal + '」，磁盘 pinned_canon.md 保持原样未暗改'
+          : '红线冲突：现行纠错已否决「' + oldVal + '」，磁盘 pinned_canon.md 保持原样未暗改',
+        corrCanonConflictUnresolved: oldVal => '红线待复核：存在未裁决纠错涉及「' + oldVal + '」，请先在下方跨卡纠错区裁决',
+        corrCanonSyncedNotice: '已按你的确认同步更新 pinned_canon.md',
+        corrCanonManualHint: '检测到红线已变化、存在复合句或歧义（409），请直接在下方红线编辑器手动调整后保存',
+        corrSavedNotice: '纠错记录已写入账本',
+        corrConfirmedNotice: '冲突已裁决并生效',
+        corrRetractedNotice: '已撤回纠错记录',
+        corrPendingCleared: n => '已清理 ' + n + ' 条未确认暂存',
+        corrNeedOld: '请填写被否决或替换的旧结论',
+        corrNeedNew: '替换操作必须填写新结论（如暂无替代值请选「仅作废」）',
+        corrBlockedHint: n => '已拦截 ' + n + ' 次携带旧结论的过期 HEAD / 任务发布',
+        corrHistorySummary: n => '历史纠错链（' + n + ' 条只追加记录）',
         noHandoff: '暂无交接',
         conflictNotice: '检测到并发更新（409），已刷新最新内容，请核对后重试',
         savedNotice: '已保存并热加载生效',
@@ -855,7 +1568,78 @@
         follow:'Auto-follow',followed:'Switched to ',user:'User',assistant:'Assistant',zeroCards:'0 cards',estimated:'est.',configured:'configured',recommend:'Folding recommended. ',empty:'No content yet', loading:'Loading…', nativeHint:'Use memcard_commit_card in chat or configure BYOK/Ollama.',
         reloadPage:"The backend was updated. Reload this page to use the latest panel.",
         drift:"Daemon is running an older build. Run 'memcard daemon restart' to load the latest backend.",
+        restartBtn:'Restart Daemon', restartNowBtn:'Restart Now', reloadNowBtn:'Reload Page',
+        restartingNotice:'Restarting MemCard daemon safely…',
+        restartedNotice:'Daemon restarted and running latest build',
+        restartedEmbeddedNotice:'Daemon restarted (latest backend active; reopen sidebar if UI layout changed)',
+        restartedMcpDriftNotice:'Daemon restarted; the host-managed MCP process still requires reloading the host plugin or window to clear the drift banner above',
+        restartTimeoutNotice:'Restart requested; daemon is still starting. Click Refresh in a moment.',
         rename:'Rename', save:'Save', cancel:'Cancel', alias:'Clear to reset', sync:'AI syncing…', cardLang:'Card language', auto:'Follow conversation', refresh:'Refresh',
+        deleteProject:'Delete', deleteProjectTitle:'Delete Project Memory Slot',
+        deleteProjectSafeNote:'Deletes only MemCard\'s memory slot and ledger index. Your local project source files are NEVER touched.',
+        deleteProjectEmptyStats:'Empty memory slot (0 cards · 0 tasks · 0 active turns)',
+        deleteProjectStats:(c,tk,tr)=>c+' cards · '+tk+' open tasks · '+tr+' active turns',
+        deleteProjectAck:'I confirm clearing MemCard\'s saved memory for this project',
+        deleteProjectConfirm:'Delete Slot',
+        deletedProjectNotice:name=>'Deleted project memory slot: '+name,
+        olderSessions:n=>'Show '+n+' older sessions',
+        deliveries:n=>'Recent deliveries ('+n+')',
+        rolloverTitle:'Clean Rollover',
+        rolloverHint:'Send the first message in a new chat on the target host within 15 minutes to inherit the working set and unfolded turns.',
+        rolloverAnyHost:'Any host',
+        rolloverPrepareBtn:'Prepare Rollover',
+        rolloverPreparing:'Preparing rollover ticket…',
+        rolloverPrepared:id=>'Rollover ticket '+id+' ready — send the first message in a new chat on the target host',
+        rolloverCancelBtn:'Cancel Ticket',
+        rolloverCancelled:'Rollover ticket cancelled',
+        rolloverNoSession:'No active session on this branch yet',
+        rolloverStatusReady:'READY', rolloverStatusClaimed:'CLAIMED', rolloverStatusDelivered:'DELIVERED',
+        rolloverExpires:'Expires ',
+        rolloverActiveCount:n=>n+' active',
+        rolloverHwsFiles:n=>n+' changed files',
+        rolloverHwsErrors:n=>n+' errors',
+        projectProfile:'Profile', profileEngineering:'Engineering', profileCreative:'Creative', profileGeneral:'General', profileActive:'Active', profileSaved:'Project profile switched to ',
+        modeBtnPro:'Pro', modeBtnStandard:'Standard', modeBtnDegraded:'Pro (Degraded)',
+        modeEnableTitle:'Warning: Pro mode may cost more tokens.',
+        modeEnableQuestion:'Are you sure?',
+        modeDisableTitle:"You'll lose smarter background memory & new-chat reminders.",
+        modeDisableQuestion:'Switch back to Standard?',
+        modeConfirmYes:'Yes',
+        modeOnlyThisProject:'Only this project',
+        modeDrainHint:n=>n===1?'1 active fold will finish safely.':n+' active folds will finish safely.',
+        modeSwitchedPro:(h,p)=>h+' switched to Pro mode'+(p?' (this project only)':''),
+        modeSwitchedStd:(h,p)=>h+' switched back to Standard mode'+(p?' (this project only)':''),
+        modeSwitchedDegraded:(h,r,fix)=>h+' is set to Pro but degraded to Standard ('+r+'). '+fix,
+        modeDegradedDetail:(r,fix)=>'Currently degraded to Standard: '+r+' · Fix: '+fix,
+        modeReasonBackend:'background CLI / BYOK unavailable',
+        modeFixBackend:'Run memcard doctor to verify CLI login or configure BYOK/Ollama.',
+        modeReasonApp:'Codex subagent mode requires --app',
+        modeFixApp:'Run memcard init --codex --app and restart Codex, or use silent_cli_primary.',
+        modeReasonGate0:'Claude Code requires silent_cli_primary executor',
+        modeFixGate0:'Set claude_code executor to silent_cli_primary in ~/.memcard/config.yaml.',
+        modeFixGeneric:'Run memcard doctor to diagnose or switch back to Standard.',
+        mcpDrift:(mcp,daemon)=>'MCP process build outdated (MCP '+mcp+' ≠ Daemon '+daemon+'); Restart Daemon only reloads the backend — reload the host plugin or window to refresh tool schemas.',
+        staleHeadBadge:n=>'Stale-HEAD · '+n+' unsynced',
+        staleHeadSummary:n=>'View '+n+' unsynced card'+(n===1?'':'s')+' (auto-included on new chat)',
+        staleHeadSyncBtn:'Sync to HEAD',
+        staleHeadAutoNote:'Background cards never overwrite tasks; auto-syncs when idle or click now',
+        staleHeadSyncedNotice:'Synced the card summaries to Branch HEAD.',
+        staleHeadReview:'Not synced. Review the latest cards and corrections or edit HEAD manually.',
+        staleHeadCurrent:'HEAD is already up to date.',
+        staleHeadPreview:'Proposed HEAD',
+        staleHeadDirtyNotice:'Branch HEAD has unsaved edits; save or discard your draft before syncing.',
+        rolloverRecommendPill:'Clean Rollover Ready (≥120K / 65%)',
+        bgActivityTitle:'Recent Background Activity',
+        actLabels:{
+          silent_fold_gate:'Gate', silent_fold_skipped:'Skipped', silent_fold_error:'Error',
+          consolidation:'Folded', native_nudge:'Nudge', native_commit:'Native Card',
+          lease_committed:'Subagent Card', lease_validation_rejected:'Card Rejected',
+          auto_relay_autofold:'Relay Autofold', sweeper_lease_issued:'Sweeper Lease',
+          cross_host_delta_injected:'Delta Sync', canon_synced:'Canon Sync',
+          head_auto_synced:'HEAD Synced', head_manual_synced:'HEAD Synced',
+          rollover_hint:'Rollover Hint', fold_failed:'Fold Failed',
+        },
+        modeScopeProject:'this project', modeScopeHarness:'host default', modeScopeDefault:'default',
         context:'Active Branch Context', writer:'Last writer', all:'All hosts', sessions:'All sessions',
         target:'Target turns', cap:'Prose cap', driver:'Backend', main:'Cumulative Session Tokens', current:'Current Context',
         preserved:'Your draft was preserved below', restore:'Restore to Editor',
@@ -871,6 +1655,46 @@
         titleMain: 'MemCard White-Box Panel',
         titleCanon: 'Pinned Canon',
         subCanon: 'Project Invariants',
+        subGlobalCanon: 'Cross-Project Preferences',
+        tabProjectCanon: 'Project',
+        tabGlobalCanon: 'Global',
+        globalNote: 'White-box user preferences (~/.memcard/global_canon.md) · Supports cross-project auto-learning, conversational AI write/erase & manual edits · Project Canon takes precedence.',
+        globalPlaceholder: '## all\n- Keep answers concise and direct\n\n## engineering\n- Prefer minimal diffs and deterministic tests\n\n## creative\n- Keep character voices consistent across chapters',
+        saveGlobalCanon: 'Save Global',
+        openGlobalHub: 'Open Global Hub ↗',
+        viewProject: 'Project', viewGlobal: 'Global Hub',
+        ghTitle: 'Global Memory Hub',
+        ghSubtitle: 'Cross-project preferences, global task reminders & cold 4-slot memory cards (0 default token overhead for cold cards; supports auto-learning, AI chat write/erase & manual control)',
+        ghScopeAll: 'All', ghScopeEngineering: 'Engineering', ghScopeCreative: 'Creative', ghScopeGeneral: 'General',
+        ghAutoTitle: 'Cross-Project Proposals (Requires Confirmation)',
+        ghAutoSub: 'Recurring universal preferences detected across projects — never written without approval',
+        ghAutoKeep: 'Approve to Global', ghAutoUndo: 'Dismiss & Ignore',
+        ghCanonTitle: 'Global Preferences & Canon',
+        ghTasksTitle: 'Global Open Tasks & Reminders',
+        ghTasksHint: 'Up to 20 open tasks marked Remind are lightly surfaced on startup; all others stay quiet here.',
+        ghNewTaskPlaceholder: 'Add global task or reminder…',
+        ghRemindLabel: 'Remind across projects',
+        ghRemindOn: '🔔 Remind', ghRemindOff: '🔕 Quiet',
+        ghSearchTitle: 'Global Memory Search',
+        ghSearchSub: 'Preferences · Global Tasks · Global Cards',
+        ghSearchPlaceholder: 'Search global preferences, tasks and cards…',
+        ghCardsTitle: 'Global 4-Slot Memory Cards (Cold Archive)',
+        ghCardsSub: '0 default token injection · Recall on demand',
+        ghNewCardBtn: '+ New Global Card', ghHideNewCardBtn: 'Hide Form',
+        ghCreateCardBtn: 'Save Global Card', ghDeleteCardBtn: 'Erase Card',
+        ghCardTopicPlaceholder: 'Card topic (e.g. Personal workflow / Novel worldbuilding)…',
+        ghCardEntitiesPlaceholder: 'Entities (comma-separated, optional)',
+        ghNoCards: 'No global memory cards in this scope yet (create manually, copy from a project card, or ask AI in chat)',
+        copyToGlobal: '✨ Distill to Global',
+        distillingGlobal: 'Distilling reusable cross-project insights…',
+        distilledLlm: id => '✨ Distilled to Global Hub via same-host LLM as ' + id,
+        distilledAttach: '✨ Strict universality distillation prompt attached to next chat message — send to let your active host model evaluate & distill if truly universal',
+        distilledLocal: id => '✨ Distilled locally (strict universal rules) as ' + id + ' (use MCP App or same-host CLI/BYOK for LLM distillation)',
+        distilledSkipped: r => 'Skipped Global Hub: ' + (r || 'Card is mostly project-specific; no universal cross-project insights found'),
+        ghSourceLabels: {manual:'Manual', ai:'AI Chat', promoted:'Promoted', distilled:'Distilled', auto:'Auto'},
+        globalEffectiveTitle: (prof, n) => 'Effective for this project (' + prof + ') · ' + n + ' rules',
+        globalOverLimit: 'Over limit (trim before saving)',
+        globalEmpty: 'No active global preferences for this project profile',
         canonPlaceholder: '- Add project-level permanent rule...',
         saveCanon: 'Save Canon',
         titleHead: 'Branch HEAD & Open Tasks',
@@ -888,6 +1712,51 @@
         recallPlaceholder: 'Search pinned rules, HEAD, tasks, cards and active turns…',
         titleCards: 'Frozen 4-Slot Cards Timeline',
         subCards: 'Immutable · Hot-Reload Editable',
+        corrTitle: 'Active Corrections',
+        corrAddBtn: '+ Add Correction',
+        corrHideBtn: 'Hide Form',
+        corrSaveBtn: 'Save Correction',
+        corrActionReplace: 'Replace (Old → New)',
+        corrActionInvalidate: 'Invalidate only',
+        corrActionRestore: 'Restore prior option',
+        corrScopeBranch: 'This branch',
+        corrScopeProject: 'Whole project',
+        corrScopeSession: 'This session',
+        corrOldPlaceholder: 'Old claim to invalidate / replace (required)…',
+        corrNewPlaceholder: 'New replacement claim (required for Replace)…',
+        corrQuotePlaceholder: 'Optional verbatim user quote / note…',
+        corrEmpty: 'No active corrections — click "+ Add Correction" to invalidate, replace, or restore a prior decision',
+        corrActiveBadge: n => n + ' active',
+        corrConflictBadge: n => n + ' conflict',
+        corrPendingBadge: n => n + ' pending',
+        corrStatusActive: 'ACTIVE',
+        corrStatusConflicted: 'CONFLICTED',
+        corrStatusPending: 'PENDING',
+        corrStatusSuperseded: 'SUPERSEDED',
+        corrStatusReverted: 'REVERTED',
+        corrNoReplacement: 'Invalidated (no replacement confirmed yet)',
+        corrConfirmBtn: 'Confirm This',
+        corrRetractBtn: 'Retract',
+        corrSyncCanonBtn: 'Sync Canon',
+        corrPendingTitle: 'Unconfirmed Hook Staging (10m TTL, never auto-promoted)',
+        corrPrefillBtn: 'Prefill Form',
+        corrClearPendingBtn: 'Clear Pending',
+        corrPendingLinked: id => 'Linked to pending input ' + id.slice(0, 8) + ' (cleared on submit)',
+        corrUnlinkPending: 'Unlink',
+        corrCanonConflictBanner: (oldVal, newVal) => newVal
+          ? 'Canon conflict: active correction replaces "' + oldVal + '" with "' + newVal + '" (pinned_canon.md untouched on disk)'
+          : 'Canon conflict: active correction invalidates "' + oldVal + '" (pinned_canon.md untouched on disk)',
+        corrCanonConflictUnresolved: oldVal => 'Canon review needed: unresolved correction touches "' + oldVal + '" — resolve below first',
+        corrCanonSyncedNotice: 'Updated pinned_canon.md after your confirmation',
+        corrCanonManualHint: 'Canon changed, compound rule, or ambiguous match (409) — edit pinned_canon.md manually below',
+        corrSavedNotice: 'Correction recorded to ledger',
+        corrConfirmedNotice: 'Conflict resolved and activated',
+        corrRetractedNotice: 'Correction retracted',
+        corrPendingCleared: n => 'Cleared ' + n + ' unconfirmed pending input(s)',
+        corrNeedOld: 'Please enter the old claim to invalidate or replace',
+        corrNeedNew: 'Replacement claim is required for Replace (choose "Invalidate only" if none)',
+        corrBlockedHint: n => 'Blocked ' + n + ' stale HEAD / task publish attempt(s)',
+        corrHistorySummary: n => 'Correction history (' + n + ' append-only records)',
         noHandoff: 'No handoff yet',
         conflictNotice: 'Concurrent update detected (409). Latest state refreshed. Please review and retry.',
         savedNotice: 'Saved & hot-reloaded',
@@ -934,6 +1803,7 @@
     let lang = detectInitialLang(), lastOverview = null;
     const t = (key, fallback='') => (I18N[lang] && I18N[lang][key]) || fallback || key;
 
+    let liveProjectsLoaded=false, toolResultHint=null;
     function appBridge(){
       let seq=0;
       const pending=new Map(), bridge={mode:'mcp-app',canAttach:false};
@@ -964,7 +1834,14 @@
         else if(msg.method==='ui/notifications/host-context-changed')theme(msg.params);
         else if(msg.method==='ui/notifications/tool-result'){
           const data=msg.params?.structuredContent;
-          if(data?.projects)loadProjects(data);
+          if(data?.projects){
+            toolResultHint={
+              active_project_id:data.active_project_id || null,
+              active_branch:data.active_branch || null,
+            };
+            if(!liveProjectsLoaded)loadProjects(data);
+            else void syncLiveProjects(toolResultHint);
+          }
         }else if(!msg.method && pending.has(msg.id)){
           const job=pending.get(msg.id);
           pending.delete(msg.id);
@@ -1028,6 +1905,354 @@
     const HARNESS_LABELS={antigravity:'Antigravity',codex:'Codex',claude_code:'Claude Code'};
     let projects=[],base,br,refreshSequence=0;
     let saveCanonBtn, saveHeadBtn, addTaskBtn;
+    let ghSaveCanonBtn, ghAddTaskBtn, ghCreateCardBtn;
+    let activeTopView='project', ghScopeFilter='all', lastGlobalHub=null;
+    const GLOBAL_SCOPES=['all','engineering','creative','general'];
+    const GLOBAL_MAX_CHARS_DEFAULT=100000, GLOBAL_MAX_TOKENS_DEFAULT=32000, GLOBAL_MAX_OPEN_TASKS_DEFAULT=1000;
+    function profileToGlobalScope(profile){
+      const p=String(profile || 'engineering').toLowerCase();
+      if(p==='creative' || p==='chat')return 'creative';
+      if(p==='general')return 'general';
+      if(p==='all')return 'all';
+      return 'engineering';
+    }
+    function globalScopeLabel(sc){
+      const s=profileToGlobalScope(sc);
+      if(s==='all')return t('ghScopeAll','All');
+      if(s==='engineering')return t('ghScopeEngineering','Engineering');
+      if(s==='creative')return t('ghScopeCreative','Creative');
+      return t('ghScopeGeneral','General');
+    }
+    function estimateLocalTokens(text){
+      const s=String(text || '');
+      if(!s)return 0;
+      let nonAscii=0, ascii=0;
+      for(const ch of s){
+        if(ch.codePointAt(0)>127)nonAscii++;
+        else ascii++;
+      }
+      return Math.max(1, Math.round(nonAscii*0.75) + Math.floor((ascii+3)/4));
+    }
+    function parseGlobalCanonClient(raw){
+      const sections={all:[],engineering:[],creative:[],general:[]};
+      let current='all';
+      const normalized=String(raw || '').replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+      for(const line of normalized.split('\n')){
+        const s=line.trim();
+        if(!s || (s.startsWith('<!--') && s.endsWith('-->')))continue;
+        const m=s.match(/^#{1,3}\s*(all|work|engineering|chat|creative|general)(?:\b|[\s(（:：—-]|$)/i);
+        if(m){current=profileToGlobalScope(m[1]);continue;}
+        sections[current].push(s);
+      }
+      return sections;
+    }
+    function filterGlobalCanonClient(raw,profile){
+      const sc=profileToGlobalScope(profile);
+      const sections=parseGlobalCanonClient(raw);
+      const out=[], seen=new Set();
+      for(const k of (sc==='all'?['all']:['all',sc])){
+        for(const line of sections[k]){
+          const key=line.replace(/^[-*]\s+/,'').replace(/\s+/g,' ').trim().toLowerCase();
+          if(!key || seen.has(key))continue;
+          seen.add(key);
+          out.push(line);
+        }
+      }
+      return out;
+    }
+    function updateGlobalCanonDisplay(){
+      const ghEditor=$('gh-canon-editor');
+      const ghMeter=$('gh-canon-meter');
+      const summary=$('gh-effective-summary');
+      const pre=$('gh-effective-preview');
+      if(!ghEditor || !ghMeter)return;
+      const meta=lastGlobalHub?.canon || lastOverview?.global_canon_meta;
+      const maxChars=meta?.max_chars || GLOBAL_MAX_CHARS_DEFAULT;
+      const maxTok=meta?.max_inject_tokens || GLOBAL_MAX_TOKENS_DEFAULT;
+      const activeProfile=lastOverview?.project_profile || $('project-profile-select')?.value || 'engineering';
+      const activeScope=profileToGlobalScope(activeProfile);
+      const raw=String(ghEditor.value || '').replace(/\r\n/g,'\n').replace(/\r/g,'\n').trim();
+      const chars=raw.length;
+      const effLines=filterGlobalCanonClient(raw,activeProfile);
+      const effText=effLines.join('\n');
+      const effTok=effText?estimateLocalTokens(effText):0;
+      const overProfiles=[];
+      for(const p of ['engineering','creative','general']){
+        const pt=filterGlobalCanonClient(raw,p).join('\n');
+        if(pt && estimateLocalTokens(pt)>maxTok)overProfiles.push(p);
+      }
+      const isOver=chars>maxChars || overProfiles.length>0;
+      for(const sc of GLOBAL_SCOPES){
+        const ghChip=$('gh-scope-'+sc);
+        if(ghChip)ghChip.className=(sc==='all' || sc===activeScope)?'scope-chip scope-chip-active':'scope-chip';
+      }
+      const profLabel=profileDisplayName(activeProfile);
+      const meterText=chars+' / '+maxChars+(lang==='zh'?' 字符':' chars')+' · '+profLabel+' ~'+effTok+' / '+maxTok+' tok'+
+        (isOver?' · '+t('globalOverLimit'):'');
+      ghMeter.className=isOver?'global-canon-meter meter-over':'global-canon-meter';
+      ghMeter.textContent=meterText;
+      if(summary)summary.textContent=t('globalEffectiveTitle')(profLabel,effLines.length);
+      if(pre)pre.textContent=effText || t('globalEmpty');
+      const jumpBtn=$('open-global-hub-btn');
+      if(jumpBtn){
+        jumpBtn.textContent=effLines.length
+          ?(lang==='zh'?'全局生效 '+effLines.length+' 条 →':'Global: '+effLines.length+' active →')
+          :t('openGlobalHub');
+      }
+      if(ghSaveCanonBtn)ghSaveCanonBtn.disabled=isOver;
+    }
+    function updateViewTabLabels(){
+      const projName=lastOverview?.display_name || '';
+      $('view-tab-project').textContent=t('viewProject')+(projName?' · '+optionLabel(projName):'');
+      const remCount=lastGlobalHub?.active_reminders_count ?? lastOverview?.global_hub?.active_reminders_count ?? 0;
+      const autoCount=lastGlobalHub?.auto_events?.length ?? lastOverview?.global_hub?.auto_events_count ?? 0;
+      const badge=remCount+autoCount;
+      $('view-tab-global').textContent=t('viewGlobal')+(badge?' · '+badge:'');
+    }
+    async function loadGlobalHub(){
+      try{
+        const prof=lastOverview?.project_profile || $('project-profile-select')?.value || 'engineering';
+        const data=await request('/global/overview?profile='+encodeURIComponent(prof));
+        renderGlobalHub(data);
+        return data;
+      }catch(e){$('notice').textContent=e.message}
+    }
+    function switchTopView(view){
+      activeTopView=view==='global'?'global':'project';
+      const isGlobal=activeTopView==='global';
+      $('project-view').hidden=isGlobal;
+      $('global-hub-view').hidden=!isGlobal;
+      const projCtrl=$('project-header-controls');
+      if(projCtrl)projCtrl.hidden=isGlobal;
+      $('view-tab-project').className=isGlobal?'view-tab':'view-tab view-tab-active';
+      $('view-tab-global').className=isGlobal?'view-tab view-tab-active':'view-tab';
+      if(isGlobal){
+        if(lastGlobalHub)renderGlobalHub(lastGlobalHub);
+        void loadGlobalHub();
+        autoFitTextarea($('gh-canon-editor'),340,150);
+      }
+    }
+    $('view-tab-project').onclick=()=>switchTopView('project');
+    $('view-tab-global').onclick=()=>switchTopView('global');
+    $('open-global-hub-btn').onclick=()=>switchTopView('global');
+    $('project-view').hidden=false;
+    $('global-hub-view').hidden=true;
+    $('gh-card-composer').hidden=true;
+    function insertScopeHeading(editorId,sc){
+      const editor=$(editorId);
+      if(!editor)return;
+      const heading='## '+sc;
+      const val=String(editor.value || '');
+      const alias=sc==='engineering'?'(?:engineering|work)':sc==='creative'?'(?:creative|chat)':sc;
+      const re=new RegExp('^#{1,3}\\s*'+alias+'(?:\\b|[\\s(（:：—-]|$)','im');
+      if(!re.test(val)){
+        const sep=val.trim()?(val.endsWith('\n\n')?'':val.endsWith('\n')?'\n':'\n\n'):'';
+        editor.value=val+sep+heading+'\n- ';
+        editor.oninput?.();
+      }
+      editor.focus?.();
+    }
+    for(const sc of GLOBAL_SCOPES){
+      const ghChip=$('gh-scope-'+sc);
+      if(ghChip)ghChip.onclick=()=>insertScopeHeading('gh-canon-editor',sc);
+      const filt=$('gh-filter-'+sc);
+      if(filt)filt.onclick=()=>{
+        ghScopeFilter=sc;
+        if(lastGlobalHub)renderGlobalHub(lastGlobalHub);
+      };
+    }
+    function ghMatchesFilter(itemScope){
+      const s=profileToGlobalScope(itemScope || 'all');
+      return ghScopeFilter==='all' || s==='all' || s===ghScopeFilter;
+    }
+    function renderGlobalSearch(){
+      const input=$('gh-search-input'), out=$('gh-search-results');
+      if(!input || !out)return;
+      out.replaceChildren();
+      const q=String(input.value || '').trim().toLowerCase();
+      if(!q || !lastGlobalHub)return;
+      const hits=[];
+      const rawCanon=lastGlobalHub.canon?.text || '';
+      for(const line of rawCanon.split('\n')){
+        const idx=line.toLowerCase().indexOf(q);
+        if(idx>=0)hits.push({title:t('ghCanonTitle'),snippet:line,start:idx,end:idx+q.length,target:$('gh-canon-editor'),match:line.slice(idx,idx+q.length)});
+      }
+      for(const task of lastGlobalHub.tasks || []){
+        const idx=String(task.text || '').toLowerCase().indexOf(q);
+        if(idx>=0)hits.push({title:globalScopeLabel(task.scope)+' · '+task.priority,snippet:task.text,start:idx,end:idx+q.length,target:$('gh-tasks-card')});
+      }
+      for(const card of lastGlobalHub.cards || []){
+        const hay=[card.topic,...(card.confirmed||[]),...(card.constraints||[]),...(card.rejected||[]),...(card.open_questions||[])].join(' · ');
+        const idx=hay.toLowerCase().indexOf(q);
+        if(idx>=0){
+          const left=Math.max(0,idx-36), right=Math.min(hay.length,idx+q.length+64);
+          hits.push({title:card.card_id+' · '+globalScopeLabel(card.scope),snippet:hay.slice(left,right),start:idx-left,end:idx-left+q.length,target:$('gh-cards-card')});
+        }
+      }
+      el(out,'strong',hits.length?t('matches')(hits.length):t('noMatch'));
+      for(const h of hits.slice(0,100)){
+        const row=button(out,'',()=>flash(h.target,h.match),'recall-hit');
+        el(row,'strong',h.title+' · ');
+        renderHighlighted(row,h.snippet,h.start,h.end);
+      }
+    }
+    $('gh-search-input').oninput=renderGlobalSearch;
+    function renderGlobalHub(g){
+      if(!g)return;
+      lastGlobalHub=g;
+      updateViewTabLabels();
+      for(const sc of GLOBAL_SCOPES){
+        const btn=$('gh-filter-'+sc);
+        if(btn)btn.className=ghScopeFilter===sc?'gh-filter-btn gh-filter-active':'gh-filter-btn';
+      }
+      const canon=g.canon || {};
+      const tasks=g.tasks || [], cards=g.cards || [], events=g.auto_events || [];
+      const openTasks=tasks.filter(x=>x.status==='open');
+      const remindTasks=openTasks.filter(x=>x.remind);
+      $('gh-stats').textContent=(lang==='zh'
+        ?'偏好 '+(canon.char_count ?? 0)+'/'+(canon.max_chars || GLOBAL_MAX_CHARS_DEFAULT)+' 字符 · 提醒 '+remindTasks.length+' 条 · 全局卡 '+cards.length+' 张'
+        :'Canon '+(canon.char_count ?? 0)+'/'+(canon.max_chars || GLOBAL_MAX_CHARS_DEFAULT)+' chars · '+remindTasks.length+' reminders · '+cards.length+' cards');
+      const autoBox=$('global-auto-banner'), autoList=$('global-auto-list');
+      autoList.replaceChildren();
+      autoBox.hidden=!events.length;
+      for(const ev of events){
+        const row=el(autoList,'div','','auto-learn-row');
+        const info=el(row,'div');
+        el(info,'span',globalScopeLabel(ev.scope),'gh-scope-pill gh-scope-'+profileToGlobalScope(ev.scope));
+        el(info,'span',' '+ev.rule_text);
+        if(ev.project_count)el(info,'span',' · '+(lang==='zh'?'来自 '+ev.project_count+' 个项目':'from '+ev.project_count+' projects'),'muted');
+        const act=el(row,'div','','card-actions-right');
+        button(act,t('ghAutoKeep'),async()=>{
+          await request('/global/auto-events/'+ev.id+'/ack','POST',{});
+          await loadGlobalHub();
+          if(project.value)await refresh();
+          $('notice').textContent=t('savedNotice');
+        },'btn-primary btn-sm');
+        button(act,t('ghAutoUndo'),async()=>{
+          await request('/global/auto-events/'+ev.id+'/undo','POST',{});
+          await loadGlobalHub();
+          if(project.value)await refresh();
+          $('notice').textContent=t('savedNotice');
+        },'btn-sm btn-ghost');
+      }
+      const ghEditor=$('gh-canon-editor');
+      if(!edits.has('/global-canon')){
+        ghEditor.value=canon.text ?? '';
+      }
+      updateGlobalCanonDisplay();
+      autoFitTextarea(ghEditor,340,150);
+
+      const visibleOpen=openTasks.filter(x=>ghMatchesFilter(x.scope));
+      const visibleDone=tasks.filter(x=>x.status==='done' && ghMatchesFilter(x.scope));
+      $('gh-task-count').textContent=openTasks.length+' / '+(g.max_open_tasks || GLOBAL_MAX_OPEN_TASKS_DEFAULT);
+      $('gh-remind-count').textContent=(lang==='zh'?'提醒 ':'Remind ')+remindTasks.length;
+      const openList=$('gh-open-tasks-list');
+      openList.replaceChildren();
+      for(const task of visibleOpen){
+        const row=el(openList,'li','','task-row');
+        const label=el(row,'label','','task-label');
+        const cb=el(label,'input');
+        cb.type='checkbox';
+        el(label,'span',task.priority,'prio-pill prio-'+task.priority);
+        el(label,'span',globalScopeLabel(task.scope),'gh-scope-pill gh-scope-'+profileToGlobalScope(task.scope));
+        el(label,'span',task.text);
+        cb.onchange=async()=>{
+          await request('/global/tasks/'+task.id,'PUT',{status:'done'});
+          await loadGlobalHub();
+          if(project.value)await refresh();
+        };
+        button(row,task.remind?t('ghRemindOn'):t('ghRemindOff'),async()=>{
+          await request('/global/tasks/'+task.id,'PUT',{remind:!task.remind});
+          await loadGlobalHub();
+          if(project.value)await refresh();
+        },'btn-sm '+(task.remind?'gh-remind-on':''));
+        button(row,t('removeTask'),async()=>{
+          await request('/global/tasks/'+task.id,'DELETE');
+          await loadGlobalHub();
+          if(project.value)await refresh();
+        },'btn-sm btn-ghost');
+      }
+      const doneDet=$('gh-completed-tasks-details');
+      doneDet.replaceChildren();
+      doneDet.hidden=!visibleDone.length;
+      if(visibleDone.length){
+        el(doneDet,'summary',(lang==='zh'?'已完成':'Completed')+' ('+visibleDone.length+')');
+        for(const task of visibleDone){
+          const row=el(doneDet,'div','','task-row');
+          el(row,'span',task.text,'task-done-text');
+          button(row,lang==='zh'?'恢复':'Reopen',async()=>{
+            await request('/global/tasks/'+task.id,'PUT',{status:'open'});
+            await loadGlobalHub();
+            if(project.value)await refresh();
+          },'btn-sm');
+        }
+      }
+
+      const cardsList=$('gh-cards-list');
+      cardsList.replaceChildren();
+      const visibleCards=[...cards].reverse().filter(c=>ghMatchesFilter(c.scope));
+      if(!visibleCards.length){
+        el(cardsList,'p',t('ghNoCards'),'muted');
+      }else{
+        const slotLabels=I18N[lang].slots;
+        const srcLabels=t('ghSourceLabels') || {};
+        for(const c of visibleCards){
+          const box=el(cardsList,'article','','ep-card');
+          const head=el(box,'div','','ep-head');
+          const titleRow=el(head,'div','','ep-title-row');
+          const sc=profileToGlobalScope(c.scope);
+          el(titleRow,'span',globalScopeLabel(sc),'gh-scope-pill gh-scope-'+sc);
+          el(titleRow,'span',srcLabels[c.source] || c.source || 'manual','harness-pill harness-default');
+          el(titleRow,'h3',c.card_id+' · v'+(c.revision || 1));
+          el(head,'div',formatLocalTime(c.updated_at || c.created_at),'ep-sub');
+          const fields={};
+          const topicWrap=el(box,'div','','slot-box slot-topic');
+          const topicLbl=el(topicWrap,'label',slotLabels.topic);
+          topicLbl.style.color='var(--accent)';
+          const topicTa=fields.topic=el(topicLbl,'textarea');
+          topicTa.rows=1; topicTa.value=c.topic || '';
+          const grid=el(box,'div','','slot-grid');
+          for(const k of ['confirmed','constraints','rejected','open_questions','entities']){
+            const items=c[k] || [];
+            const sw=el(grid,'div','','slot-box slot-'+k);
+            const lb=el(sw,'label',slotLabels[k]);
+            lb.style.color='var(--'+(k==='open_questions'?'open':k)+',var(--accent))';
+            const ta=fields[k]=el(lb,'textarea');
+            ta.rows=Math.min(8,Math.max(2,items.length+1));
+            ta.value=items.join('\n');
+          }
+          const act=el(box,'div','','card-actions');
+          const left=el(act,'div','','card-actions-left');
+          const right=el(act,'div','','card-actions-right');
+          const scSel=el(left,'select');
+          for(const optSc of GLOBAL_SCOPES){const opt=el(scSel,'option',globalScopeLabel(optSc));opt.value=optSc;}
+          scSel.value=sc;
+          button(left,t('saveCard'),async()=>{
+            const payload={expected_revision:c.revision || 1,...(c.instance_id?{expected_instance_id:c.instance_id}:{}),scope:scSel.value,topic:fields.topic.value};
+            for(const k of ['confirmed','constraints','rejected','open_questions','entities'])
+              payload[k]=fields[k].value.split('\n').filter(Boolean);
+            await request('/global/cards/'+c.card_id,'PUT',payload);
+            await loadGlobalHub();
+            $('notice').textContent=t('savedNotice');
+          },'btn-primary btn-sm');
+          if(window.MEMCARD_BRIDGE.canAttach){
+            button(left,t('attachNext'),async()=>{
+              await window.MEMCARD_BRIDGE.attach(JSON.stringify(c,null,2),'MemCard Global · '+c.card_id+' '+c.topic);
+              $('notice').textContent=t('attachedNotice');
+            },'btn-accent btn-sm');
+          }
+          button(right,t('ghDeleteCardBtn'),async()=>{
+            const q=[];
+            if(c.revision!=null)q.push('expected_revision='+encodeURIComponent(c.revision));
+            if(c.instance_id)q.push('expected_instance_id='+encodeURIComponent(c.instance_id));
+            await request('/global/cards/'+c.card_id+(q.length?'?'+q.join('&'):''),'DELETE');
+            await loadGlobalHub();
+            $('notice').textContent=t('savedNotice');
+          },'btn-sm btn-ghost');
+        }
+      }
+      renderGlobalSearch();
+    }
 
     const follow=$('auto-follow-toggle');
     $('follow-label').hidden=embedded;
@@ -1116,8 +2341,21 @@
       renderDiagnostics();
     };
     diag('bundle-pre').hidden=true;
+    const MODE_HARNESSES=['antigravity','claude_code','codex'];
+    let pendingDeleteProject=null;
+    let modeState=null, modeModalOpen=false, modeSelectedHarness='antigravity', modeSaving=false;
+    let rolloverMotherSelection='', rolloverPreparing=false;
+    let correctionState=null, correctionKey='', correctionLoadSeq=0, corrBusy=false, corrPendingId=null;
+    $('corrections-section').hidden=true;
+    $('correction-composer').hidden=true;
+    $('corrections-pending-box').hidden=true;
+    $('corrections-blocked-hint').hidden=true;
+    $('corrections-history-details').hidden=true;
+    $('corr-pending-link').hidden=true;
     function applyStaticLang(){
       renderDiagnostics();
+      renderModeToggle();
+      if(modeModalOpen)renderModeSwitchModal();
       $('follow-text').textContent=t('follow');
       showArrival();
       $('bootstrap-btn').textContent=lang==='zh'?'从历史学习':'Import History';
@@ -1127,15 +2365,62 @@
       document.documentElement.lang = t('htmlLang', 'zh-CN');
       $('lang-toggle').textContent = t('toggleLabel', 'EN');
       $('rename-project').textContent=t('rename');
+      $('delete-project').textContent=t('deleteProject');
       $('rename-save').textContent=t('save');
       $('rename-cancel').textContent=t('cancel');
       $('rename-input').placeholder=t('alias');
+      $('rollover-title').textContent=t('rolloverTitle');
+      $('rollover-hint').textContent=t('rolloverHint');
+      $('rollover-opt-any').textContent=t('rolloverAnyHost');
+      $('rollover-prepare-btn').textContent=t('rolloverPrepareBtn');
+      if($('delete-project-modal').hidden===false && pendingDeleteProject)renderDeleteProjectModal();
       $('card-lang-label').textContent=t('cardLang');
       $('card-auto').textContent=t('auto');
+      $('profile-label-text').textContent=t('projectProfile');
+      $('profile-opt-engineering').textContent=t('profileEngineering');
+      $('profile-opt-creative').textContent=t('profileCreative');
+      $('profile-opt-general').textContent=t('profileGeneral');
       $('refresh-btn').textContent=t('refresh');
+      $('restart-daemon-btn').textContent=t('restartBtn');
       $('context-title').textContent=t('context');
       $('sync-pill').textContent=t('sync');
       $('title-main').textContent = t('titleMain');
+      updateViewTabLabels();
+      $('open-global-hub-btn').textContent = t('openGlobalHub');
+      $('gh-title').textContent = t('ghTitle');
+      $('gh-subtitle').textContent = t('ghSubtitle');
+      $('gh-filter-all').textContent = t('ghScopeAll');
+      $('gh-filter-engineering').textContent = t('ghScopeEngineering');
+      $('gh-filter-creative').textContent = t('ghScopeCreative');
+      $('gh-filter-general').textContent = t('ghScopeGeneral');
+      $('gh-auto-title').textContent = t('ghAutoTitle');
+      $('gh-auto-sub').textContent = t('ghAutoSub');
+      $('gh-canon-title').textContent = t('ghCanonTitle');
+      $('gh-canon-note').textContent = t('globalNote');
+      $('gh-canon-editor').placeholder = t('globalPlaceholder');
+      $('gh-tasks-title').textContent = t('ghTasksTitle');
+      $('gh-tasks-hint').textContent = t('ghTasksHint');
+      $('gh-new-task').placeholder = t('ghNewTaskPlaceholder');
+      $('gh-remind-label').textContent = t('ghRemindLabel');
+      for(const [pfx,sc] of [['tscope','all'],['tscope','engineering'],['tscope','creative'],['tscope','general'],['cscope','all'],['cscope','engineering'],['cscope','creative'],['cscope','general']]){
+        const opt=$('gh-'+pfx+'-'+sc);
+        if(opt)opt.textContent=globalScopeLabel(sc);
+      }
+      $('gh-search-title').textContent = t('ghSearchTitle');
+      $('gh-search-sub').textContent = t('ghSearchSub');
+      $('gh-search-input').placeholder = t('ghSearchPlaceholder');
+      $('gh-cards-title').textContent = t('ghCardsTitle');
+      $('gh-cards-sub').textContent = t('ghCardsSub');
+      $('gh-new-card-toggle').textContent = $('gh-card-composer').hidden!==false ? t('ghNewCardBtn') : t('ghHideNewCardBtn');
+      $('gh-card-topic').placeholder = t('ghCardTopicPlaceholder');
+      $('gh-card-entities').placeholder = t('ghCardEntitiesPlaceholder');
+      $('gh-lbl-confirmed').textContent = I18N[lang].slots.confirmed;
+      $('gh-lbl-constraints').textContent = I18N[lang].slots.constraints;
+      $('gh-lbl-rejected').textContent = I18N[lang].slots.rejected;
+      $('gh-lbl-open').textContent = I18N[lang].slots.open_questions;
+      if(ghSaveCanonBtn)ghSaveCanonBtn.textContent = t('saveGlobalCanon');
+      if(ghAddTaskBtn)ghAddTaskBtn.textContent = t('addTask');
+      if(ghCreateCardBtn)ghCreateCardBtn.textContent = t('ghCreateCardBtn');
       $('title-canon').textContent = t('titleCanon');
       $('sub-canon').textContent = t('subCanon');
       $('pinned-canon-editor').placeholder = t('canonPlaceholder');
@@ -1150,12 +2435,35 @@
       $('recall-query-input').placeholder = t('recallPlaceholder');
       $('title-cards').textContent = t('titleCards');
       $('sub-cards').textContent = t('subCards');
+      $('title-corrections').textContent = t('corrTitle');
+      $('corr-toggle-composer').textContent = $('correction-composer').hidden!==false ? t('corrAddBtn') : t('corrHideBtn');
+      $('corr-opt-replace').textContent = t('corrActionReplace');
+      $('corr-opt-invalidate').textContent = t('corrActionInvalidate');
+      $('corr-opt-restore').textContent = t('corrActionRestore');
+      $('corr-opt-branch').textContent = t('corrScopeBranch');
+      $('corr-opt-project').textContent = t('corrScopeProject');
+      $('corr-old').placeholder = t('corrOldPlaceholder');
+      $('corr-new').placeholder = t('corrNewPlaceholder');
+      $('corr-quote').placeholder = t('corrQuotePlaceholder');
+      $('corr-submit-btn').textContent = t('corrSaveBtn');
+      $('corr-cancel-btn').textContent = t('cancel');
       if(saveCanonBtn)saveCanonBtn.textContent = t('saveCanon');
       if(saveHeadBtn)saveHeadBtn.textContent = t('saveHead');
       if(addTaskBtn)addTaskBtn.textContent = t('addTask');
+      updateGlobalCanonDisplay();
     }
 
-    let dirty=false, refreshing=false, saving=0, languageRevision=0, languagePending=0;
+    let dirty=false, refreshing=false, saving=0, languageRevision=0, languagePending=0, profileRevision=0, profilePending=0;
+    function profileDisplayName(p){
+      return p==='creative'?t('profileCreative'):p==='general'?t('profileGeneral'):t('profileEngineering');
+    }
+    function syncProfileSelect(value){
+      const sel=$('project-profile-select');
+      const v=(value==='creative' || value==='general')?value:'engineering';
+      sel.value=v;
+      sel.className='profile-select profile-'+v;
+      updateGlobalCanonDisplay();
+    }
     const editors=new Map(), workspaces=new Map(), versions=new WeakMap();
     let edits=new Map(), conflicts=new Set(), workspace=null;
     function selectWorkspace(d){
@@ -1191,6 +2499,7 @@
     function trackEditor(path,fields,version){
       editors.set(path,fields);
       const owner=workspace, prior=edits.get(path);
+      const cardsVersion=lastOverview?.head_cards_version;
       const lineage=prior?.lineage ?? {};
       versions.set(fields,version);
       for(const [key,input] of Object.entries(fields)){
@@ -1200,7 +2509,7 @@
           if(owner!==workspace || editors.get(path)!==fields)return;
           if(fit)fit();
           const values=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
-          edits.set(path,{values,lineage:edits.get(path)?.lineage ?? lineage,source:edits.get(path)?.source ?? null,version:edits.get(path)?.version ?? versions.get(fields)});
+          edits.set(path,{values,cardsVersion:edits.get(path)?.cardsVersion ?? cardsVersion,lineage:edits.get(path)?.lineage ?? lineage,source:edits.get(path)?.source ?? null,version:edits.get(path)?.version ?? versions.get(fields)});
           dirty=true;
         };
       }
@@ -1220,8 +2529,9 @@
       const active=()=>conflicts.has(item) && !workspace.pendingWrites?.has(path) && lastOverview.project_id===project.value &&
         lastOverview.git_branch===branch.value;
       const fields=Object.entries(draft).filter(([key])=>!key.startsWith('expected_'));
-      el(bar,'strong',t('preserved')+' · '+path.slice(base.length));
+      el(bar,'strong',t('preserved')+' · '+(path==='/global-canon'?path:path.slice(base.length)));
       const latest=path===base+'/pinned'?{text:lastOverview.pinned_canon}:
+        path==='/global-canon'?{text:lastOverview.global_canon ?? ''}:
         path===br+'/snapshot'?{head_text:lastOverview.head_text}:
         lastOverview.cards.find(c=>base+'/cards/'+c.session_id+'/'+c.episode_id===path) || {};
       const grid=el(bar,'div','','diff-grid');
@@ -1271,6 +2581,8 @@
         }
         $('harness-filter').value=$('session-filter').value='';
         filterCards();
+        if(path==='/global-canon')switchTopView('global');
+        else if(path===base+'/pinned')switchTopView('project');
         for(const [key,value] of fields){
           if(inputs[key])inputs[key].value=Array.isArray(value)?value.join('\n'):value;
         }
@@ -1301,6 +2613,7 @@
     }
     function inverseWrite(d,path,method,body){
       if(path===base+'/pinned')return {path,body:{text:d.pinned_canon}};
+      if(path==='/global-canon')return {path,body:{text:d.global_canon ?? ''}};
       if(path===br+'/snapshot')return {path,body:{head_text:d.head_text}};
       const task=d.tasks.find(t=>path===br+'/tasks/'+t.id);
       if(task?.updated_at)body.expected_task={...task};
@@ -1345,7 +2658,11 @@
       }
       const payload={...body};
       if(path===base+'/pinned')payload.expected_sha256=lastOverview.pinned_sha256;
-      if(path===br+'/snapshot')payload.expected_sha256=lastOverview.head_sha256;
+      if(path==='/global-canon')payload.expected_sha256=lastOverview.global_canon_sha256;
+      if(path===br+'/snapshot'){
+        payload.expected_sha256=lastOverview.head_sha256;
+        payload.expected_cards_version=action.cardsVersion ?? lastOverview.head_cards_version;
+      }
       if(card){
         const latest=lastOverview.cards.find(c=>path===base+'/cards/'+c.session_id+'/'+c.episode_id);
         if(!latest)return;
@@ -1386,6 +2703,16 @@
       }finally{owner.undoPending=false;saving--}
     }
     if(typeof document.addEventListener === 'function')document.addEventListener('keydown',e=>{
+      if(String(e.key)==='Escape' && $('mode-switch-modal').hidden===false){
+        e.preventDefault?.();
+        closeModeSwitchModal();
+        return;
+      }
+      if(String(e.key)==='Escape' && $('delete-project-modal').hidden===false){
+        e.preventDefault?.();
+        closeDeleteProjectModal();
+        return;
+      }
       if(!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase()!=='z')return;
       const focus=document.activeElement;
       if(focus?.isContentEditable || ['INPUT','TEXTAREA','SELECT'].includes(String(focus?.tagName).toUpperCase()))return;
@@ -1413,7 +2740,12 @@
       const version=force?null:edit?.version;
       if(method==='PUT'){
         if(path===base+'/pinned' && lastOverview?.pinned_sha256) body.expected_sha256=version ?? lastOverview.pinned_sha256;
-        if(path===br+'/snapshot' && lastOverview?.head_sha256) body.expected_sha256=version ?? lastOverview.head_sha256;
+        if(path==='/global-canon' && lastOverview?.global_canon_sha256) body.expected_sha256=version ?? lastOverview.global_canon_sha256;
+        if(path===br+'/snapshot'){
+          if(lastOverview?.head_sha256) body.expected_sha256=version ?? lastOverview.head_sha256;
+          body.expected_cards_version=(!force && edit?.cardsVersion) || lastOverview.head_cards_version;
+          if(body.tasks!==undefined && lastOverview?.tasks_sha256) body.expected_tasks_sha256=lastOverview.tasks_sha256;
+        }
         if(body.expected_revision)body.expected_revision=version ?? body.expected_revision;
       }
       const draft=JSON.parse(JSON.stringify(body));
@@ -1477,6 +2809,7 @@
         const task=result?.tasks?.find(t=>t.id===inverse.taskId);
         if(task)inverse.body.expected_task={...task};
         inverse.version=result?.sha256 ?? result?.head_sha256 ?? result?.card?.revision;
+        inverse.cardsVersion=result?.head_cards_version;
         remember(owner,inverse);
       }
       // A successful PUT is authoritative even if the follow-up read fails.
@@ -1484,7 +2817,10 @@
       const acknowledged=result?.sha256 ?? result?.head_sha256 ?? result?.card?.revision;
       if(!force && edit && acknowledged!=null){
         if(current() && editors.has(path))versions.set(editors.get(path),acknowledged);
-        if(continued?.lineage===edit.lineage)continued.version=acknowledged;
+        if(continued?.lineage===edit.lineage){
+          continued.version=acknowledged;
+          if(result?.head_cards_version)continued.cardsVersion=result.head_cards_version;
+        }
       }
       if(force || restored){
         if(continued?.source===(force || restored))continued.source=null;
@@ -1574,6 +2910,26 @@
       const rightAct=el(actions,'div','','card-actions-right');
       button(leftAct,t('saveCard','保存卡片'),()=>save(path,{expected_revision: c.revision || 1,...Object.fromEntries(Object.entries(fields).map(([k,v])=>
         [k,k==='topic'?v.value:v.value.split('\n').filter(Boolean)]))}),'btn-primary btn-sm');
+      button(leftAct,t('copyToGlobal'),async()=>{
+        $('notice').textContent=t('distillingGlobal');
+        const res=await request(path+'/distill-global','POST',{
+          scope:profileToGlobalScope(lastOverview?.project_profile || 'engineering'),
+          can_attach:!!window.MEMCARD_BRIDGE.canAttach,
+        });
+        if(res?.mode==='native_attach' && window.MEMCARD_BRIDGE.canAttach && res.attach_prompt){
+          await window.MEMCARD_BRIDGE.attach(res.attach_prompt,res.attach_label || ('Distill · '+c.episode_id));
+          $('notice').textContent=t('distilledAttach');
+          return;
+        }
+        if(res?.mode==='skipped'){
+          $('notice').textContent=t('distilledSkipped')(res.reason);
+          return;
+        }
+        const cid=res?.card?.card_id || '';
+        $('notice').textContent=res?.mode==='llm'?t('distilledLlm')(cid):t('distilledLocal')(cid);
+        if(activeTopView==='global' || lastGlobalHub)void loadGlobalHub();
+        if(project.value)void refresh(true);
+      },'btn-sm btn-accent');
       const attach=(parent,text)=>{
         if(window.MEMCARD_BRIDGE.canAttach)button(parent,t('attachNext','附加到下条消息'),async()=>{
           await window.MEMCARD_BRIDGE.attach(text,'MemCard · '+c.episode_id+' '+c.topic);
@@ -1625,17 +2981,139 @@
       select.value=options.has(old)?old:'';
       select.onchange=filterCards;
     }
+    let restartingDaemon=false;
+    async function probeDaemonHealth(){
+      if(embedded || typeof fetch!=='function')return null;
+      try{
+        const resp=await fetch('/health',{cache:'no-store'});
+        if(!resp.ok)return null;
+        return await resp.json();
+      }catch(_){return null}
+    }
+    async function triggerDaemonRestart(){
+      if(restartingDaemon)return;
+      restartingDaemon=true;
+      const hdrBtn=$('restart-daemon-btn'), warnBtn=$('build-restart-btn');
+      if(hdrBtn)hdrBtn.disabled=true;
+      if(warnBtn)warnBtn.disabled=true;
+      $('notice').textContent=t('restartingNotice');
+      try{
+        const res=await request('/daemon/restart','POST',{});
+        const prevPid=res?.previous_pid, prevBuild=res?.previous_build_id, targetBuild=res?.target_build_id;
+        const sleep=ms=>new Promise(r=>{const tm=setTimeout(r,ms);tm?.unref?.();});
+        let ready=false, sawDown=false;
+        const isRestartDone=(info)=>{
+          if(!info)return false;
+          const livePid=info.pid ?? info.daemon_pid;
+          const liveBuild=info.build_id ?? info.daemon_build_id;
+          if(prevPid && livePid)return livePid!==prevPid && (!targetBuild || !liveBuild || liveBuild===targetBuild || liveBuild!==prevBuild);
+          if(targetBuild && prevBuild && prevBuild!==targetBuild)return liveBuild===targetBuild;
+          if(sawDown)return true;
+          return !prevPid && !targetBuild;
+        };
+        for(let i=0;i<32;i++){
+          await sleep(i===0?400:350);
+          if(!embedded){
+            const h=await probeDaemonHealth();
+            if(!h){sawDown=true;}
+            if(isRestartDone(h)){
+              ready=true;break;
+            }
+            if(typeof fetch!=='function'){
+              try{
+                const d=project.value?await request('/projects/'+project.value+'/overview?branch='+encodeURIComponent(branch.value)):await request('/projects');
+                if(isRestartDone(d)){
+                  ready=true;break;
+                }
+              }catch(_){sawDown=true;}
+            }
+          }else{
+            try{
+              const d=project.value?await request('/projects/'+project.value+'/overview?branch='+encodeURIComponent(branch.value)):await request('/projects');
+              if(isRestartDone(d)){
+                ready=true;break;
+              }
+            }catch(_){sawDown=true;}
+          }
+        }
+        if(ready){
+          if(!embedded && typeof window.location?.reload==='function'){
+            $('notice').textContent=t('restartedNotice');
+            window.location.reload();
+            return;
+          }
+          await syncLiveProjects();
+          const hasMcpDrift=Boolean(lastOverview?.mcp_build_drift || (lastOverview?.mcp_build_id && lastOverview?.daemon_build_id && lastOverview.mcp_build_id!==lastOverview.daemon_build_id));
+          $('notice').textContent=hasMcpDrift?t('restartedMcpDriftNotice'):(embedded?t('restartedEmbeddedNotice'):t('restartedNotice'));
+        }else{
+          $('notice').textContent=t('restartTimeoutNotice');
+        }
+      }catch(e){
+        $('notice').textContent=e.message;
+      }finally{
+        restartingDaemon=false;
+        if(hdrBtn)hdrBtn.disabled=false;
+        if(warnBtn)warnBtn.disabled=false;
+      }
+    }
+    $('restart-daemon-btn').onclick=()=>triggerDaemonRestart();
+    function checkMcpDrift(d){
+      const banner=$('mcp-drift-warning');
+      if(!banner)return;
+      const mcp=String(d?.mcp_build_id || '');
+      const daemon=String(d?.daemon_build_id || '');
+      const drifted=Boolean(d?.mcp_build_drift || (mcp && daemon && mcp!==daemon));
+      banner.hidden=!drifted;
+      banner.textContent=drifted?t('mcpDrift')(mcp || '?',daemon || '?'):'';
+    }
+    function renderBackgroundActivity(d){
+      const box=$('bg-activity-box'), list=$('bg-activity-list'), title=$('bg-activity-title');
+      if(!box || !list)return;
+      const items=Array.isArray(d?.recent_activity)?d.recent_activity.slice(0,3):[];
+      box.hidden=!items.length;
+      list.replaceChildren();
+      if(!items.length)return;
+      if(title)title.textContent=t('bgActivityTitle');
+      const labels=I18N[lang].actLabels || {};
+      for(const item of items){
+        const row=el(list,'div','','bg-activity-row');
+        const main=el(row,'span','','bg-activity-main');
+        const st=String(item.status || 'ok');
+        const cls=st==='error'?'bg-act-error':st==='warn'?'bg-act-warn':st==='skip'?'bg-act-skip':'bg-act-ok';
+        el(main,'span',labels[item.event_type] || item.event_type || 'event','bg-act-pill '+cls);
+        const host=HARNESS_LABELS[item.source_harness] || item.source_harness || '';
+        const minimum=/^below_min_turns (\d+\/\d+)$/.exec(item.detail || '');
+        const detail=minimum ? (lang==='zh'?'\u6682\u7f13\u5c01\u5361\uff0c\u672a\u8fbe\u6700\u4f4e\u8f6e\u6570 ':'Below minimum turns ')+minimum[1] : item.detail;
+        const text=[host,detail].filter(Boolean).join(' · ');
+        if(text)el(main,'span',text);
+        const stamp=formatLocalTime(item.created_at,true);
+        if(stamp)el(row,'span',stamp,'bg-act-time');
+      }
+    }
     function checkBuild(d){
+      checkMcpDrift(d);
       const warning=$('build-warning');
       const loaded=window.MEMCARD_DISK_BUILD_ID;
       const disk=d.disk_build_id ?? loaded;
       const backendCurrent=!!disk && disk===d.daemon_build_id;
       warning.hidden=embedded || (backendCurrent && loaded===disk);
-      warning.textContent=warning.hidden?'':t(backendCurrent && loaded?'reloadPage':'drift');
+      warning.replaceChildren();
+      if(warning.hidden){warning.textContent='';return;}
+      const needsReload=backendCurrent && !!loaded;
+      warning.textContent=t(needsReload?'reloadPage':'drift');
+      if(needsReload){
+        const btn=button(warning,t('reloadNowBtn'),()=>{window.location?.reload?.();},'btn-sm btn-primary');
+        btn.id='build-reload-btn';
+      }else{
+        const btn=button(warning,t('restartNowBtn'),()=>triggerDaemonRestart(),'btn-sm btn-amber');
+        btn.id='build-restart-btn';
+        btn.disabled=restartingDaemon;
+      }
     }
     let foldSelection='';
     function previewPanels(status,d){
-      const x=d.branch_context, r=d.rhythm.find(v=>v.task_type==='engineering') || d.rhythm[0];
+      const activeProfile=d.project_profile || 'engineering';
+      const x=d.branch_context, r=d.rhythm.find(v=>v.task_type===activeProfile) || d.rhythm.find(v=>v.task_type==='engineering') || d.rhythm[0];
       const curTurns=x.current_active_turns ?? x.total_active_turns;
       const curProse=x.current_active_prose_tokens ?? x.total_active_prose_tokens;
       if(r)el(status,'div',t('target')+' '+curTurns+' / '+r.t_hat.toFixed(1)+
@@ -1746,30 +3224,97 @@
       }
       $('sync-pill').hidden=!d.in_flight_folds?.length;
       $('card-lang-select').value=d.card_language || 'auto';
+      if(!profilePending)syncProfileSelect(d.project_profile || selected?.profile || 'engineering');
+      if(selected && d.project_profile)selected.profile=d.project_profile;
       const owner=d.handoff, host=owner?.last_harness;
       const time=formatLocalTime(owner?.updated_at,true);
       $('head-owner-meta').textContent=host?t('writer')+': '+(HARNESS_LABELS[host]||host)+(time?' · '+time:''):t('noHandoff');
       $('head-owner-meta').title=owner?.updated_at || '';
+      const staleBadge=$('stale-head-badge');
+      const staleCount=Number(d.stale_head_count || 0);
+      if(staleBadge){
+        staleBadge.hidden=!(staleCount>0);
+        staleBadge.textContent=staleCount>0?t('staleHeadBadge')(staleCount):'';
+      }
+      const staleBox=$('stale-head-details');
+      if(staleBox){
+        const wasOpen=!!staleBox.open;
+        staleBox.replaceChildren();
+        staleBox.hidden=!(staleCount>0);
+        if(staleCount>0){
+          staleBox.open=wasOpen;
+          el(staleBox,'summary',t('staleHeadSummary')(staleCount));
+          const list=el(staleBox,'div','','stale-head-items');
+          const previews=Array.isArray(d.stale_head_cards)?d.stale_head_cards:[];
+          for(const item of previews){
+            const row=el(list,'div','','stale-head-item');
+            const head=el(row,'div','','stale-head-item-head');
+            const h=item.source_harness || '';
+            el(head,'span',HARNESS_LABELS[h]||h||'card','harness-pill harness-'+(HARNESS_LABELS[h]?h:'default'));
+            el(head,'span',(item.episode_id || '')+(item.topic?' · '+item.topic:''));
+            const confirmed=Array.isArray(item.confirmed)?item.confirmed:[];
+            for(const line of confirmed.slice(0,2))el(row,'div',line,'stale-head-item-body');
+          }
+          if(d.stale_head_summary){
+            el(staleBox,'strong',t('staleHeadPreview'));
+            el(staleBox,'pre',d.stale_head_summary,'stale-head-item-body');
+          }
+          const act=el(staleBox,'div','','stale-head-actions');
+          el(act,'span',t('staleHeadAutoNote'),'muted');
+          const syncBr='/projects/'+encodeURIComponent(d.project_id)+'/branches/'+encodeURIComponent(d.branch_dir);
+          const syncBtn=button(act,t('staleHeadSyncBtn'),async()=>{
+            if(typeof edits!=='undefined' && edits.has(syncBr+'/snapshot')){
+              $('notice').textContent=t('staleHeadDirtyNotice');
+              return;
+            }
+            syncBtn.disabled=true;
+            const current=()=>lastOverview?.project_id===d.project_id && lastOverview?.branch_dir===d.branch_dir;
+            try{
+              const result=await request(syncBr+'/head/sync','POST',{
+                expected_head_sha256:d.head_sha256,expected_cards_version:d.head_cards_version
+              });
+              if(!current())return;
+              await refresh(false);
+              if(current())$('notice').textContent=t(result?.synced?'staleHeadSyncedNotice':
+                result?.reason==='already_synced'?'staleHeadCurrent':'staleHeadReview');
+            }catch(e){
+              if(current())$('notice').textContent=/409|conflict/i.test(String(e))?t('staleHeadReview'):e.message;
+            }finally{
+              syncBtn.disabled=false;
+            }
+          },'btn-sm btn-amber');
+          syncBtn.id='stale-head-sync-btn';
+        }
+      }
       const status=$('branch-context-status'), x=d.branch_context;
+      const olderOpen=status.querySelector?.('details.older-sessions')?.open;
       status.replaceChildren();
       if(x){
         const pct=x.context_window_source==='config' && x.context_usage_pct>100?null:x.context_usage_pct;
         const source=x.context_window_source==='model_inferred'?' '+t('estimated'):
           x.context_window_source==='config'?' '+t('configured'):'';
         const fmt=n=>n>=1000000?(n/1000000).toFixed(1)+'M':n>=10000?+(n/1000).toFixed(1)+'k':n;
-        el(status,'strong',t('current')+': '+fmt(x.current_context_tokens ?? '—')+' / '+fmt(x.context_window_tokens)+source+
+        const waiting=x.pending_session && !x.current_context_tokens;
+        if(waiting)el(status,'strong',lang==='zh'?'\u7b49\u5f85\u5f53\u524d\u4f1a\u8bdd\u4e0a\u62a5\u4e0a\u4e0b\u6587':'Waiting for session telemetry');
+        else el(status,'strong',t('current')+': '+fmt(x.current_context_tokens ?? '—')+' / '+fmt(x.context_window_tokens)+source+
           (pct==null?'':' ('+pct+'%)')+(x.host_model?' · '+x.host_model:''));
         const meter=el(status,'progress');
         meter.max=100;
-        if(pct!=null)meter.value=Math.min(100,pct);
+        if(!waiting && pct!=null)meter.value=Math.min(100,pct);
         else meter.hidden=true;
         meter.style.width='100%';
         meter.style.accentColor=pct>90?'#dc4646':pct>75?'#d99017':'#16a085';
         el(status,'div',t('usage')(x));
         previewPanels(status,d);
         const visible=visibleSessions(d), idle=x.active_sessions.length-visible.length;
-        for(const row of visible){
-          const line=el(status,'div','','muted'), h=row.source_harness;
+        let parent=status;
+        for(const [index,row] of visible.entries()){
+          if(index===3){
+            parent=el(status,'details','','older-sessions');
+            parent.open=!!olderOpen;
+            el(parent,'summary',t('olderSessions')(visible.length-3));
+          }
+          const line=el(parent,'div','','muted'), h=row.source_harness;
           line.title=row.session_id;
           el(line,'span',HARNESS_LABELS[h]||h,'harness-pill harness-'+(HARNESS_LABELS[h]?h:'default'));
           el(line,'span',' '+(row.display_label || (row.external_session_id || row.session_id).slice(0,12))+' · '+row.active_turns+
@@ -1777,21 +3322,32 @@
         }
         if(idle)el(status,'div','(+'+idle+(lang==='zh'?' 个空会话)':' idle sessions)'),'muted');
       }
+      renderRolloverSection(d);
       const q=d.quota, quota=$('quota-status'), info=d.backend_info;
       quota.replaceChildren();
+      const modeHost=d?.mode_state ? resolveCurrentModeHarness(d) : '';
+      const modeEntry=modeHost ? d.mode_state?.harnesses?.[modeHost] : null;
+      const isSubagentInherit=!!(modeEntry && modeEntry.effective_mode==='enhanced' && modeEntry.executor==='subagent_inherit');
+      const hostModel=String(x?.host_model || '').trim();
       const isNativeMode=info?.active_backend==='native_mcp' || (d.can_auto_fold===false && info?.available===false);
       const hasBgCalls=!!(q.flash_calls || q.pro_calls || q.refold_calls || q.bg_input_tokens || q.bg_output_tokens);
-      if(isNativeMode && !hasBgCalls){
+      if((isNativeMode || isSubagentInherit) && !hasBgCalls){
         el(quota,'div',t('main')+' '+q.main_session_tokens+(lang==='en'?' (billed) · Background LLM: off (0 extra cost)':' · 后台外调模型: 未启用（0 额外 API 开销）'));
       }else{
         el(quota,'div',t('main')+' '+q.main_session_tokens+(lang==='en'?' (billed)':'')+' · '+I18N[lang].quotaFmt(q));
       }
       if(d.native_commit_count)el(quota,'div',t('native')(d.native_commit_count));
-      if(isNativeMode)
-        el(quota,'div',lang==='zh'?'折叠方式: 宿主原生免 Key 封包 (memcard_commit_card) · 未启用后台外调模型（不调用外部 API / 不借用其他宿主 CLI）':
-          'Fold mode: Host-native zero-key commit (memcard_commit_card) · No external background LLM active','muted');
+      if(isSubagentInherit)
+        el(quota,'div',lang==='zh'
+          ?'折叠方式: 增强模式 · 同源异步子代理 (memcard_folder · '+(hostModel?'继承当前模型: '+hostModel:'继承当前会话模型')+') · 不调用外部 API'
+          :'Fold mode: Enhanced · Same-host async subagent (memcard_folder · '+(hostModel?'inherits '+hostModel:'inherits active conversation model')+') · No external API','muted');
+      else if(isNativeMode)
+        el(quota,'div',lang==='zh'
+          ?'折叠方式: 宿主原生免 Key 封包 (memcard_commit_card'+(hostModel?' · 当前模型: '+hostModel:'')+') · 未启用后台外调模型（不调用外部 API / 不借用其他宿主 CLI）'
+          :'Fold mode: Host-native zero-key commit (memcard_commit_card'+(hostModel?' · '+hostModel:'')+') · No external background LLM active','muted');
       else if(info)el(quota,'div',t('driver')+': '+info.active_backend+' · Pro: '+info.primary_model+
         ' ('+info.primary_effort+') · Flash: '+info.lightweight_model+' ('+info.lightweight_effort+')','muted');
+      renderBackgroundActivity(d);
     }
     function renderOverview(d){
       ++searchSequence;
@@ -1807,21 +3363,29 @@
       br=base+'/branches/'+d.branch_dir;
       $('notice').textContent='';
       $('budget-badge').textContent=d.budget_tier;
+      syncModeState(d);
       const trail=$('handoff-trail');
       const hops=d.cards.map(c=>c.source_harness).filter((v,i,a)=>v!==a[i-1]);
       trail.title=hops.join(' → ');
       trail.textContent=hops.length>4 ? '… → '+hops.slice(-4).join(' → ') : trail.title || t('noHandoff');
-      const canonEditor=$('pinned-canon-editor'), headEditor=$('head-state-editor');
+      const canonEditor=$('pinned-canon-editor'), ghEditor=$('gh-canon-editor'), headEditor=$('head-state-editor');
       canonEditor.value=d.pinned_canon;
       canonEditor.rows=Math.min(12,Math.max(5,(d.pinned_canon || '').split('\n').length+2));
+      ghEditor.value=d.global_canon ?? '';
+      ghEditor.rows=Math.min(14,Math.max(7,(d.global_canon || '').split('\n').length+2));
       headEditor.value=d.head_text;
       canonEditor.oninput=()=>autoFitTextarea(canonEditor,280,108);
+      ghEditor.oninput=()=>{autoFitTextarea(ghEditor,340,150);updateGlobalCanonDisplay();};
       headEditor.oninput=()=>autoFitTextarea(headEditor,240,84);
       trackEditor(base+'/pinned',{text:canonEditor},d.pinned_sha256);
+      trackEditor('/global-canon',{text:ghEditor},d.global_canon_sha256 || '');
       trackEditor(br+'/snapshot',{head_text:headEditor},d.head_sha256);
       autoFitTextarea(canonEditor,280,108);
+      autoFitTextarea(ghEditor,340,150);
       autoFitTextarea(headEditor,240,84);
-      for(const id of ['open-tasks-list','pin-proposals-banner','rhythm-status','cards-list','recall-results'])$(id).replaceChildren();
+      updateGlobalCanonDisplay();
+      updateViewTabLabels();
+      for(const id of ['open-tasks-list','pin-proposals-banner','canon-conflicts-banner','rhythm-status','cards-list','recall-results'])$(id).replaceChildren();
       for(const p of d.proposals){
         const row=el($('pin-proposals-banner'),'div','','proposal-item');
         el(row,'div',p.rule_text+' ×'+p.hit_count,'proposal-text');
@@ -1852,9 +3416,12 @@
         check.onchange=()=>save(br+'/tasks/'+task.id,{status:'done'});
         button(row,t('removeTask'),()=>save(br+'/tasks/'+task.id,{},'DELETE'),'btn-sm btn-ghost');
       }
+      const activeProfile=d.project_profile || 'engineering';
       for(const r of d.rhythm){
-        const row=el($('rhythm-status'),'div','','rhythm-row');
-        el(row,'div',r.task_type+' · n='+r.sample_count+' · '+r.wake_ratio+'× '+(r.locked?t('lockedTag'):''),'rhythm-meta');
+        const isCurrent=r.task_type===activeProfile;
+        const row=el($('rhythm-status'),'div','',isCurrent?'rhythm-row rhythm-active':'rhythm-row');
+        const metaLine=el(row,'div',profileDisplayName(r.task_type)+' · n='+r.sample_count+' · '+r.wake_ratio+'×'+(r.locked?' · '+t('lockedTag'):''),'rhythm-meta');
+        if(isCurrent)el(metaLine,'span',' · '+t('profileActive'),'profile-active-tag');
         const ctrl=el(row,'div','','rhythm-controls');
         el(ctrl,'span',t('target'),'muted');
         const ti=el(ctrl,'input');
@@ -1886,13 +3453,413 @@
       emptyCards=el($('cards-list'),'p',t('noCards'),'muted');
       filterCards();
       renderConflicts();
+      void loadCorrections(d);
       const query=$('recall-query-input');
       if(query.value)query.oninput();
     }
+    function syncCorrectionActionFields(){
+      const act=$('corr-action').value || 'replace';
+      const newInput=$('corr-new');
+      if(act==='invalidate'){
+        newInput.value='';
+        newInput.hidden=true;
+        newInput.disabled=true;
+      }else{
+        newInput.hidden=false;
+        newInput.disabled=false;
+      }
+    }
+    function renderCorrPendingLink(){
+      const box=$('corr-pending-link');
+      box.replaceChildren();
+      if(!corrPendingId){box.hidden=true;return;}
+      box.hidden=false;
+      el(box,'span',t('corrPendingLinked')(corrPendingId));
+      button(box,t('corrUnlinkPending'),()=>{corrPendingId=null;renderCorrPendingLink();},'btn-sm btn-ghost');
+    }
+    function resetCorrectionComposer(close=true){
+      $('corr-action').value='replace';
+      $('corr-scope').value='branch';
+      $('corr-old').value='';
+      $('corr-new').value='';
+      $('corr-quote').value='';
+      corrPendingId=null;
+      renderCorrPendingLink();
+      syncCorrectionActionFields();
+      if(close){
+        $('correction-composer').hidden=true;
+        $('corr-toggle-composer').textContent=t('corrAddBtn');
+      }
+    }
+    function corrScopeLabel(sc){
+      return sc==='project'?t('corrScopeProject'):sc==='session'?t('corrScopeSession'):t('corrScopeBranch');
+    }
+    function corrStatusLabel(st){
+      if(st==='conflicted')return t('corrStatusConflicted');
+      if(st==='pending_confirm')return t('corrStatusPending');
+      if(st==='superseded')return t('corrStatusSuperseded');
+      if(st==='reverted')return t('corrStatusReverted');
+      return t('corrStatusActive');
+    }
+    async function runCorrectionMutation(fn,noticeMsg){
+      if(!br || corrBusy)return;
+      corrBusy=true;
+      try{
+        const res=await fn();
+        if(res && typeof res==='object' && Array.isArray(res.active)){
+          correctionState=res;
+          if(lastOverview)renderCorrectionsView(lastOverview,res);
+        }
+        await refresh();
+        if(noticeMsg)$('notice').textContent=noticeMsg;
+      }catch(e){
+        const msg=String(e?.message || e || '');
+        if(/409|conflict/i.test(msg)){
+          await refresh();
+          $('notice').textContent=/compound|ambiguous|canon/i.test(msg)?t('corrCanonManualHint'):t('conflictNotice');
+        }else{
+          $('notice').textContent=msg;
+        }
+      }finally{
+        corrBusy=false;
+      }
+    }
+    function renderCanonConflicts(d,view){
+      const banner=$('canon-conflicts-banner');
+      banner.replaceChildren();
+      if(!d || typeof d.correction_seq!=='number')return;
+      const proposals=Array.isArray(view?.canon_sync_proposals)?view.canon_sync_proposals:(Array.isArray(d.canon_sync_proposals)?d.canon_sync_proposals:[]);
+      const byId=new Map(proposals.map(p=>[p.correction_id,p]));
+      const baseSeq=view?.correction_seq ?? d.correction_seq ?? 0;
+      for(const p of proposals){
+        const row=el(banner,'div','','canon-conflict-item');
+        const txt=el(row,'div','','canon-conflict-text');
+        el(txt,'div',t('corrCanonConflictBanner')(p.old,p.new));
+        const acts=el(row,'div','','canon-conflict-actions');
+        button(acts,t('corrSyncCanonBtn'),()=>runCorrectionMutation(
+          ()=>request(br+'/corrections/'+encodeURIComponent(p.correction_id)+'/sync-canon','POST',{expected_sha256:p.expected_sha256,base_seq:baseSeq}),
+          t('corrCanonSyncedNotice'),
+        ),'btn-sm btn-amber');
+      }
+      const conflicts=Array.isArray(view?.canon_conflicts)?view.canon_conflicts:[];
+      for(const c of conflicts){
+        if(byId.has(c.correction_id))continue;
+        const row=el(banner,'div','','canon-conflict-item');
+        const txt=el(row,'div','','canon-conflict-text');
+        el(txt,'div',t('corrCanonConflictUnresolved')(c.invalidated_claim));
+      }
+    }
+    function renderCorrectionsView(d,view){
+      const sec=$('corrections-section');
+      const supported=!!(d && typeof d.correction_seq==='number');
+      sec.hidden=!supported;
+      renderCanonConflicts(d,view);
+      if(!supported)return;
+      const activeCount=view?.active_corrections_count ?? d.active_corrections_count ?? 0;
+      const conflictCount=view?.conflicted_corrections_count ?? d.conflicted_corrections_count ?? 0;
+      const pendingCount=view?.pending_inputs_count ?? d.pending_inputs_count ?? 0;
+      const blockedCount=view?.stale_publish_blocked_count ?? d.stale_publish_blocked_count ?? 0;
+      const aBadge=$('corr-active-badge'), cBadge=$('corr-conflict-badge'), pBadge=$('corr-pending-badge');
+      aBadge.hidden=!activeCount; aBadge.textContent=t('corrActiveBadge')(activeCount);
+      cBadge.hidden=!conflictCount; cBadge.textContent=t('corrConflictBadge')(conflictCount);
+      pBadge.hidden=!pendingCount; pBadge.textContent=t('corrPendingBadge')(pendingCount);
+      const pendingBox=$('corrections-pending-box');
+      pendingBox.replaceChildren();
+      const pendings=Array.isArray(view?.pending_inputs)?view.pending_inputs:[];
+      pendingBox.hidden=!pendings.length;
+      if(pendings.length){
+        const head=el(pendingBox,'div','','corr-pending-head');
+        el(head,'strong',t('corrPendingTitle'));
+        button(head,t('corrClearPendingBtn'),()=>runCorrectionMutation(async()=>{
+          const res=await request(br+'/pending-inputs','DELETE');
+          const n=res?.cleared ?? pendings.length;
+          $('notice').textContent=t('corrPendingCleared')(n);
+          return request(br+'/corrections');
+        }),'btn-sm btn-ghost');
+        for(const p of pendings){
+          const row=el(pendingBox,'div','','corr-pending-row');
+          const preview=String(p.input_text || '').trim();
+          el(row,'span',preview.length>140?preview.slice(0,140)+'…':preview,'corr-pending-text');
+          button(row,t('corrPrefillBtn'),()=>{
+            $('correction-composer').hidden=false;
+            $('corr-toggle-composer').textContent=t('corrHideBtn');
+            $('corr-quote').value=preview.slice(0,500);
+            corrPendingId=p.pending_id || null;
+            renderCorrPendingLink();
+            syncCorrectionActionFields();
+          },'btn-sm btn-accent');
+        }
+      }
+      const list=$('corrections-list');
+      list.replaceChildren();
+      const items=Array.isArray(view?.active)?view.active:[];
+      const proposals=new Map((view?.canon_sync_proposals || d.canon_sync_proposals || []).map(p=>[p.correction_id,p]));
+      const baseSeq=view?.correction_seq ?? d.correction_seq ?? 0;
+      const ordered=[...items].sort((x,y)=>{
+        const rank=r=>r.status==='conflicted'?0:r.status==='pending_confirm'?1:2;
+        return rank(x)-rank(y) || (y.seq-x.seq);
+      });
+      if(!ordered.length){
+        el(list,'div',t('corrEmpty'),'muted');
+      }else{
+        for(const r of ordered){
+          const cls=r.status==='conflicted'?'corr-item corr-item-conflicted':r.status==='pending_confirm'?'corr-item corr-item-pending':'corr-item';
+          const card=el(list,'div','',cls);
+          const top=el(card,'div','','corr-item-top');
+          const meta=el(top,'span','','corr-item-meta');
+          const stCls=r.status==='conflicted'?'corr-badge corr-badge-conflict':r.status==='pending_confirm'?'corr-badge corr-badge-pending':'corr-badge corr-badge-active';
+          el(meta,'span',corrStatusLabel(r.status),stCls);
+          el(meta,'span',corrScopeLabel(r.scope)+' · #'+r.seq);
+          const claimText=r.action==='invalidate'
+            ? r.invalidated_claim+' → '+t('corrNoReplacement')
+            : r.invalidated_claim+' → '+(r.replacement_claim || '');
+          el(card,'div',claimText,'corr-claim');
+          if(r.verbatim_quote)el(card,'div',r.verbatim_quote,'corr-quote');
+          const acts=el(card,'div','','corr-actions');
+          const sessionBody=r.scope==='session' && r.source_session_id?{session_id:r.source_session_id}:{};
+          if(r.status==='conflicted' || r.status==='pending_confirm'){
+            button(acts,t('corrConfirmBtn'),()=>runCorrectionMutation(
+              ()=>request(br+'/corrections/'+encodeURIComponent(r.correction_id)+'/confirm','POST',{base_seq:baseSeq,...sessionBody}),
+              t('corrConfirmedNotice'),
+            ),'btn-sm btn-primary');
+          }
+          const prop=proposals.get(r.correction_id);
+          if(prop){
+            button(acts,t('corrSyncCanonBtn'),()=>runCorrectionMutation(
+              ()=>request(br+'/corrections/'+encodeURIComponent(r.correction_id)+'/sync-canon','POST',{expected_sha256:prop.expected_sha256,base_seq:baseSeq,...sessionBody}),
+              t('corrCanonSyncedNotice'),
+            ),'btn-sm btn-amber');
+          }
+          button(acts,t('corrRetractBtn'),()=>runCorrectionMutation(
+            ()=>request(br+'/corrections/'+encodeURIComponent(r.correction_id)+'/retract','POST',{base_seq:baseSeq,...sessionBody}),
+            t('corrRetractedNotice'),
+          ),'btn-sm btn-ghost');
+        }
+      }
+      const blocked=$('corrections-blocked-hint');
+      blocked.hidden=!blockedCount;
+      if(blockedCount)blocked.textContent=t('corrBlockedHint')(blockedCount);
+      const histDetails=$('corrections-history-details');
+      histDetails.replaceChildren();
+      const hist=(Array.isArray(view?.history)?view.history:[]).filter(r=>r.status==='superseded' || r.status==='reverted');
+      histDetails.hidden=!hist.length;
+      if(hist.length){
+        el(histDetails,'summary',t('corrHistorySummary')(hist.length));
+        for(const r of [...hist].reverse().slice(0,20)){
+          const val=r.action==='invalidate' || !r.replacement_claim ? t('corrNoReplacement') : r.replacement_claim;
+          el(histDetails,'div','#'+r.seq+' ['+corrStatusLabel(r.status)+'] '+r.invalidated_claim+' → '+val+(r.verbatim_quote?' · '+r.verbatim_quote:''),'corr-history-row');
+        }
+      }
+    }
+    async function loadCorrections(d,force=false){
+      if(!d || typeof d.correction_seq!=='number'){
+        correctionState=null;
+        correctionKey='';
+        renderCorrectionsView(d,null);
+        return;
+      }
+      const scopeMatch=correctionState && correctionKey && JSON.parse(correctionKey)[0]===d.project_id && JSON.parse(correctionKey)[1]===d.branch_dir;
+      const nextKey=JSON.stringify([d.project_id,d.branch_dir,d.correction_seq,d.active_corrections_count,d.conflicted_corrections_count,d.canon_conflicts_count,d.pending_inputs_count,d.stale_publish_blocked_count,d.pinned_sha256]);
+      renderCorrectionsView(d,scopeMatch?correctionState:null);
+      if(!force && correctionKey===nextKey && correctionState)return;
+      const reqSeq=++correctionLoadSeq;
+      const targetBr='/projects/'+d.project_id+'/branches/'+d.branch_dir;
+      try{
+        const data=await request(targetBr+'/corrections');
+        if(reqSeq!==correctionLoadSeq || !lastOverview || lastOverview.project_id!==d.project_id || lastOverview.branch_dir!==d.branch_dir)return;
+        correctionState=data;
+        correctionKey=nextKey;
+        renderCorrectionsView(lastOverview,data);
+      }catch(_){
+        // Keep lightweight overview counts if detail fetch fails transiently.
+      }
+    }
+    $('corr-toggle-composer').onclick=()=>{
+      const box=$('correction-composer');
+      box.hidden=!box.hidden;
+      $('corr-toggle-composer').textContent=box.hidden?t('corrAddBtn'):t('corrHideBtn');
+      syncCorrectionActionFields();
+    };
+    $('corr-action').onchange=()=>syncCorrectionActionFields();
+    $('corr-cancel-btn').onclick=()=>resetCorrectionComposer(true);
+    $('corr-submit-btn').onclick=async()=>{
+      if(!br || corrBusy)return;
+      const act=$('corr-action').value || 'replace';
+      const oldVal=$('corr-old').value.trim();
+      const newVal=$('corr-new').value.trim();
+      const quoteVal=$('corr-quote').value.trim();
+      const sc=$('corr-scope').value || 'branch';
+      if(!oldVal){$('notice').textContent=t('corrNeedOld');return;}
+      if(act==='replace' && !newVal){$('notice').textContent=t('corrNeedNew');return;}
+      const body={
+        action:act,
+        invalidated_claim:oldVal,
+        replacement_claim:act==='invalidate'?null:(newVal || null),
+        scope:sc,
+        base_seq:correctionState?.correction_seq ?? lastOverview?.correction_seq ?? 0,
+      };
+      if(quoteVal)body.verbatim_quote=quoteVal;
+      if(corrPendingId)body.pending_id=corrPendingId;
+      await runCorrectionMutation(async()=>{
+        const res=await request(br+'/corrections','POST',body);
+        resetCorrectionComposer(true);
+        return res;
+      },t('corrSavedNotice'));
+    };
+    syncCorrectionActionFields();
+    function renderRolloverSection(d){
+      const box=$('rollover-section');
+      if(!box)return;
+      const supported=d && (Array.isArray(d.rollover_tickets) || d.rollover_supported===true);
+      box.hidden=!supported;
+      if(!supported)return;
+      const tickets=Array.isArray(d.rollover_tickets)?d.rollover_tickets:[];
+      const activeTickets=tickets.filter(tk=>tk.status==='READY' || tk.status==='CLAIMED');
+      const badge=$('rollover-badge');
+      if(badge){
+        badge.hidden=!activeTickets.length;
+        badge.textContent=activeTickets.length?t('rolloverActiveCount')(activeTickets.length):'';
+      }
+      const recPill=$('rollover-recommend-pill');
+      if(recPill){
+        const rec=Boolean(d.branch_context?.rollover_recommended);
+        recPill.hidden=!rec;
+        recPill.textContent=rec?t('rolloverRecommendPill'):'';
+      }
+      const sessions=visibleSessions(d);
+      const fallbackSessions=sessions.length?sessions:(d.branch_context?.active_sessions || []);
+      const motherSelect=$('rollover-mother-select');
+      const prepBtn=$('rollover-prepare-btn');
+      if(motherSelect){
+        const prev=rolloverMotherSelection;
+        motherSelect.replaceChildren();
+        if(!fallbackSessions.length){
+          motherSelect.add(new Option(t('rolloverNoSession'),''));
+          motherSelect.disabled=true;
+          rolloverMotherSelection='';
+        }else{
+          motherSelect.disabled=false;
+          for(const row of fallbackSessions){
+            const host=HARNESS_LABELS[row.source_harness] || row.source_harness || '';
+            const lbl=row.display_label || (row.external_session_id || row.session_id).slice(0,12);
+            motherSelect.add(new Option(optionLabel(host+' · '+lbl),row.session_id));
+          }
+          const currentId=d.branch_context?.current_session_id;
+          const waiting=d.branch_context?.pending_session || (!currentId && d.branch_context?.current_harness);
+          if(waiting)motherSelect.add(new Option(t('rolloverNoSession'),''));
+          const preferred=fallbackSessions.some(r=>r.session_id===prev)
+            ? prev
+            : (d.branch_context?.current_session_id && fallbackSessions.some(r=>r.session_id===d.branch_context.current_session_id)
+              ? d.branch_context.current_session_id
+              : waiting?'':fallbackSessions[0].session_id);
+          motherSelect.value=preferred;
+          if(preferred!==prev)rolloverMotherSelection='';
+        }
+      }
+      if(prepBtn)prepBtn.disabled=rolloverPreparing || !fallbackSessions.length || !motherSelect?.value;
+      const list=$('rollover-tickets-list');
+      if(!list)return;
+      const historyOpen=list.querySelector?.('details')?.open;
+      list.replaceChildren();
+      for(const tk of activeTickets){
+        const card=el(list,'div','','rollover-ticket-card');
+        const top=el(card,'div','','rollover-ticket-top');
+        const st=String(tk.status || 'READY').toUpperCase();
+        const stCls=st==='CLAIMED'?'rollover-status-claimed':st==='DELIVERED'?'rollover-status-delivered':'rollover-status-ready';
+        const stLabel=st==='CLAIMED'?t('rolloverStatusClaimed'):st==='DELIVERED'?t('rolloverStatusDelivered'):t('rolloverStatusReady');
+        const left=el(top,'span','');
+        el(left,'span',stLabel,'rollover-status-pill '+stCls);
+        const srcHost=HARNESS_LABELS[tk.source_harness] || tk.source_harness || '—';
+        const dstHost=tk.target_harness && tk.target_harness!=='any'
+          ? (HARNESS_LABELS[tk.target_harness] || tk.target_harness)
+          : t('rolloverAnyHost');
+        el(left,'span',' '+srcHost+' → '+dstHost+' · '+tk.ticket_id);
+        button(top,t('rolloverCancelBtn'),async()=>{
+          if(d.project_id!==project.value || d.git_branch!==branch.value)return;
+          const res=await request('/projects/'+d.project_id+'/rollover/tickets/'+encodeURIComponent(tk.ticket_id)+
+            '?branch='+encodeURIComponent(d.git_branch),'DELETE');
+          if(lastOverview && lastOverview.project_id===d.project_id && lastOverview.git_branch===d.git_branch){
+            if(Array.isArray(res?.tickets)){
+              lastOverview.rollover_tickets=res.tickets;
+              renderRolloverSection(lastOverview);
+            }else await refresh();
+          }
+          $('notice').textContent=t('rolloverCancelled');
+        },'btn-sm btn-ghost');
+        const metaParts=[];
+        if(tk.mother_sid)metaParts.push('mother='+String(tk.mother_sid).slice(0,14));
+        if(tk.last_archived_episode_id)metaParts.push(tk.last_archived_episode_id);
+        if(tk.target_turn_id)metaParts.push('T'+tk.target_turn_id);
+        if(tk.expires_at)metaParts.push(t('rolloverExpires')+formatLocalTime(tk.expires_at,true));
+        if(metaParts.length)el(card,'div',metaParts.join(' · '),'rollover-ticket-meta');
+        const hws=tk.hot_working_set;
+        if(hws && typeof hws==='object'){
+          const bits=[];
+          if(hws.goal)bits.push(String(hws.goal));
+          if(Array.isArray(hws.changed_files) && hws.changed_files.length)
+            bits.push(t('rolloverHwsFiles')(hws.changed_files.length)+': '+hws.changed_files.slice(0,4).join(', '));
+          if(Array.isArray(hws.recent_errors) && hws.recent_errors.length)
+            bits.push(t('rolloverHwsErrors')(hws.recent_errors.length));
+          if(bits.length)el(card,'div',bits.join(' · '),'rollover-hws');
+        }
+      }
+      const deliveries=d.rollover_deliveries || [];
+      if(deliveries.length){
+        const history=el(list,'details','','rollover-deliveries-details');
+        history.open=!!historyOpen;
+        el(history,'summary',t('deliveries')(deliveries.length)+' · '+formatLocalTime(deliveries[0].delivered_at));
+        for(const receipt of deliveries){
+          const card=el(history,'div','','rollover-ticket-card');
+          const top=el(card,'div','','rollover-ticket-top');
+          const src=HARNESS_LABELS[receipt.source_harness] || receipt.source_harness;
+          const dst=receipt.target_harness && receipt.target_harness!=='any'
+            ? (HARNESS_LABELS[receipt.target_harness] || receipt.target_harness)
+            : t('rolloverAnyHost');
+          const head=el(top,'span','');
+          el(head,'span',t('rolloverStatusDelivered'),'rollover-status-pill rollover-status-delivered');
+          el(head,'span',' · '+formatLocalTime(receipt.delivered_at),'rollover-ticket-meta');
+          el(card,'div',src+' '+receipt.mother_sid+' → '+dst+' '+receipt.target_sid,'rollover-ticket-meta');
+          el(card,'div',receipt.ticket_id,'rollover-ticket-meta');
+        }
+      }
+    }
+    $('rollover-mother-select').onchange=function(){
+      rolloverMotherSelection=this.value;
+      $('rollover-prepare-btn').disabled=rolloverPreparing || !this.value;
+    };
+    $('rollover-prepare-btn').onclick=async()=>{
+      if(!lastOverview || rolloverPreparing || lastOverview.project_id!==project.value || lastOverview.git_branch!==branch.value)return;
+      const motherSid=$('rollover-mother-select').value;
+      if(!motherSid)return;
+      const targetHarness=$('rollover-target-select').value || 'any';
+      const pid=lastOverview.project_id, brName=lastOverview.git_branch;
+      rolloverPreparing=true;
+      $('rollover-prepare-btn').disabled=true;
+      $('notice').textContent=t('rolloverPreparing');
+      try{
+        const res=await request('/projects/'+pid+'/rollover/prepare','POST',{
+          branch:brName,
+          mother_sid:motherSid,
+          target_harness:targetHarness,
+        });
+        if(lastOverview && lastOverview.project_id===pid && lastOverview.git_branch===brName){
+          if(Array.isArray(res?.tickets))lastOverview.rollover_tickets=res.tickets;
+          else if(res?.ticket)lastOverview.rollover_tickets=[...(lastOverview.rollover_tickets || []),res.ticket];
+          renderRolloverSection(lastOverview);
+        }
+        $('notice').textContent=t('rolloverPrepared')(res?.ticket?.ticket_id || '');
+      }catch(e){
+        $('notice').textContent=e.message;
+      }finally{
+        rolloverPreparing=false;
+        if(lastOverview)renderRolloverSection(lastOverview);
+      }
+    };
     function statusSignature(d){
       // Changes in quota, ownership and rhythm need not change the ledger digest.
-      return JSON.stringify([d.branch_context,d.handoff,d.quota,d.rhythm,d.proposals,
-        d.display_name,d.can_auto_fold,d.fold_candidates,d.fold_hint,d.backend_info,d.card_language,d.native_commit_count,d.budget_tier]);
+      return JSON.stringify([d.branch_context,d.handoff,d.quota,d.rhythm,d.proposals,d.rollover_tickets,d.rollover_deliveries,
+        d.mode_state,d.display_name,d.project_profile,d.can_auto_fold,d.fold_candidates,d.fold_hint,d.backend_info,d.card_language,d.native_commit_count,d.budget_tier,
+        d.correction_seq,d.active_corrections_count,d.conflicted_corrections_count,d.canon_conflicts_count,d.pending_inputs_count,d.stale_publish_blocked_count]);
     }
     let seenHandoffKey=null, arrival=null;
     function showArrival(){
@@ -1914,7 +3881,7 @@
       showArrival();
     }
     async function refresh(silent=false,discard=null){
-      const sequence=++refreshSequence, languageAtStart=languageRevision;
+      const sequence=++refreshSequence, languageAtStart=languageRevision, profileAtStart=profileRevision;
       const target='/projects/'+project.value;
       refreshing=true;
       try {
@@ -1922,6 +3889,8 @@
         if(sequence!==refreshSequence || d.project_id!==project.value || d.git_branch!==branch.value)return;
         if(languagePending || languageRevision!==languageAtStart)
           d.card_language=$('card-lang-select').value;
+        if(profilePending || profileRevision!==profileAtStart)
+          d.project_profile=$('project-profile-select').value;
         checkBuild(d);
         observeHandoff(d);
         if(silent){
@@ -1937,6 +3906,7 @@
             el(banner,'span',t('updates'));
             button(banner,t('load'),()=>{
               if(sequence!==refreshSequence || saving || languagePending || languageRevision!==languageAtStart ||
+                 profilePending || profileRevision!==profileAtStart ||
                  d.project_id!==project.value || d.git_branch!==branch.value)return;
               discardUnchanged(before);
               renderOverview(d);
@@ -1954,12 +3924,14 @@
     }
     let following=false, lastActivity='';
     function canFollow(){
-      return !embedded && follow.checked && document.visibilityState!=='hidden' &&
-        !dirty && !saving && !conflicts.size && !refreshing && !languagePending &&
-        !$('new-task').value && $('rename-controls').hidden!==false && $('bootstrap-panel').hidden!==false;
+      return !embedded && !restartingDaemon && follow.checked && document.visibilityState!=='hidden' &&
+        !dirty && !saving && !conflicts.size && !refreshing && !languagePending && !profilePending && !modeSaving &&
+        !$('new-task').value && $('rename-controls').hidden!==false && $('bootstrap-panel').hidden!==false &&
+        $('correction-composer').hidden!==false &&
+        $('delete-project-modal').hidden!==false && $('mode-switch-modal').hidden!==false;
     }
     async function pollOverview(){
-      if(document.visibilityState==='hidden' || refreshing || saving || following)return;
+      if(document.visibilityState==='hidden' || refreshing || saving || following || restartingDaemon)return;
       try {
         if(canFollow()){
           following=true;
@@ -1999,9 +3971,8 @@
       window.setInterval(pollOverview,5000);
     }
     $('refresh-btn').onclick=async()=>{
-      if(!project.value)return loadProjects(await request('/projects'));
       const before=new Map(edits);
-      await refresh(false,before);
+      return syncLiveProjects(null,before);
     };
     let languageQueue=Promise.resolve();
     $('card-lang-select').onchange=function(){
@@ -2022,7 +3993,90 @@
       });
       return languageQueue;
     };
+    let profileQueue=Promise.resolve();
+    $('project-profile-select').onchange=function(){
+      const targetId=project.value, value=this.value;
+      if(!targetId)return;
+      const revision=++profileRevision;
+      profilePending++;
+      syncProfileSelect(value);
+      profileQueue=profileQueue.then(async()=>{
+        let ok=false;
+        try {
+          const result=await request('/projects/'+targetId+'/profile','PUT',{profile:value});
+          const item=projects.find(p=>p.project_id===targetId);
+          if(item)item.profile=result.profile;
+          if(project.value===targetId){
+            if(lastOverview)lastOverview.project_profile=result.profile;
+            if(profileRevision===revision)syncProfileSelect(result.profile);
+            ok=true;
+          }
+        } catch(e){
+          if(project.value===targetId && profileRevision===revision)
+            syncProfileSelect(lastOverview?.project_profile || 'engineering');
+          $('notice').textContent=e.message;
+        } finally {
+          profilePending--;
+          if(!profilePending)profileRevision++;
+        }
+        if(ok && !profilePending && project.value===targetId){
+          await refresh();
+          if(project.value===targetId)
+            $('notice').textContent=t('profileSaved')+profileDisplayName(lastOverview?.project_profile || value);
+        }
+      });
+      return profileQueue;
+    };
     saveCanonBtn = button($('pinned-canon-footer'),t('saveCanon'),()=>save(base+'/pinned',{text:$('pinned-canon-editor').value}),'btn-primary btn-sm');
+    async function saveGlobalCanonDirect(text){
+      const prof=lastOverview?.project_profile || $('project-profile-select')?.value || 'engineering';
+      if(lastOverview && lastOverview.project_id===project.value && lastOverview.git_branch===branch.value){
+        await save('/global-canon',{text,profile:prof});
+        if(activeTopView==='global' || lastGlobalHub)await loadGlobalHub();
+        return;
+      }
+      const expected=lastGlobalHub?.canon?.sha256;
+      const res=await request('/global-canon','PUT',{text,profile:prof,...(expected?{expected_sha256:expected}:{})});
+      if(res)await loadGlobalHub();
+      $('notice').textContent=t('savedNotice');
+    }
+    ghSaveCanonBtn = button($('gh-canon-footer'),t('saveGlobalCanon'),()=>saveGlobalCanonDirect($('gh-canon-editor').value),'btn-primary btn-sm');
+    ghAddTaskBtn = button($('gh-task-composer-actions'),t('addTask'),async()=>{
+      const inp=$('gh-new-task'), text=inp.value.trim();
+      if(!text)return;
+      await request('/global/tasks','POST',{
+        text, scope:$('gh-task-scope').value, priority:$('gh-task-priority').value,
+        remind:!!$('gh-task-remind').checked,
+      });
+      inp.value='';
+      await loadGlobalHub();
+      if(project.value)await refresh();
+      $('notice').textContent=t('savedNotice');
+    },'btn-primary btn-sm');
+    $('gh-task-priority').onchange=function(){if(this.value==='P0')$('gh-task-remind').checked=true;};
+    $('gh-new-card-toggle').onclick=()=>{
+      const box=$('gh-card-composer');
+      box.hidden=!box.hidden;
+      $('gh-new-card-toggle').textContent=box.hidden?t('ghNewCardBtn'):t('ghHideNewCardBtn');
+    };
+    ghCreateCardBtn = button($('gh-card-composer-footer'),t('ghCreateCardBtn'),async()=>{
+      const topic=$('gh-card-topic').value.trim();
+      if(!topic)return;
+      const lines=id=>String($(id).value || '').split('\n').map(s=>s.trim()).filter(Boolean);
+      const ents=String($('gh-card-entities').value || '').split(/[,，]/).map(s=>s.trim()).filter(Boolean);
+      await request('/global/cards','POST',{
+        scope:$('gh-card-scope').value, topic,
+        confirmed:lines('gh-card-confirmed'), constraints:lines('gh-card-constraints'),
+        rejected:lines('gh-card-rejected'), open_questions:lines('gh-card-open'), entities:ents,
+        source:'manual',
+      });
+      for(const id of ['gh-card-topic','gh-card-confirmed','gh-card-constraints','gh-card-rejected','gh-card-open','gh-card-entities'])
+        $(id).value='';
+      $('gh-card-composer').hidden=true;
+      $('gh-new-card-toggle').textContent=t('ghNewCardBtn');
+      await loadGlobalHub();
+      $('notice').textContent=t('savedNotice');
+    },'btn-primary btn-sm');
     saveHeadBtn = button($('head-state-footer'),t('saveHead'),()=>save(br+'/snapshot',{head_text:$('head-state-editor').value}),'btn-primary btn-sm');
     addTaskBtn = button($('task-composer-bar'),t('addTask'),async()=>{
       const input=$('new-task'),text=input.value.trim();
@@ -2105,9 +4159,10 @@
                   const kHat=typeof result.k_hat==='number'?Math.round(result.k_hat):'—';
                   const skip=result.skipped_folds?.length?' · '+result.skipped_folds.join(' '):'';
                   const imp=result.imported_session_id?(zh?' · 已导入 1 个活跃会话':' · imported 1 active session'):'';
+                  const profLabel=profileDisplayName(lastOverview?.project_profile || 'engineering');
                   const summary=zh
-                    ?'✓ 历史学习完成：新校准 '+sess+' 个会话（+'+added+' 条样本），当前工程节奏 n='+n+' · '+tHat+' 轮 / '+kHat+' tok'+imp+skip
-                    :'✓ History import complete: calibrated '+sess+' sessions (+'+added+' samples), rhythm n='+n+' · '+tHat+' turns / '+kHat+' tok'+imp+skip;
+                    ?'✓ 历史学习完成：新校准 '+sess+' 个会话（+'+added+' 条样本），当前'+profLabel+'节奏 n='+n+' · '+tHat+' 轮 / '+kHat+' tok'+imp+skip
+                    :'✓ History import complete: calibrated '+sess+' sessions (+'+added+' samples), '+profLabel+' rhythm n='+n+' · '+tHat+' turns / '+kHat+' tok'+imp+skip;
                   showBootResult(summary,false);
                 }
               }
@@ -2133,6 +4188,7 @@
       applyStaticLang();
       if(lastOverview) renderOverview(lastOverview);
       else if(!projects.length) $('notice').textContent = t('initHint');
+      if(lastGlobalHub) renderGlobalHub(lastGlobalHub);
     };
     applyStaticLang();
     const cardNodes=new Map(), taskNodes=new Map();
@@ -2178,6 +4234,10 @@
           filterCards();
         }
         return flash(card?.fields[hit.slot],hit.match_text);
+      }
+      if(hit.kind==='global_canon'){
+        switchTopView('global');
+        return flash($('gh-canon-editor'),hit.match_text);
       }
       flash($(hit.kind==='head'?'head-state-editor':'pinned-canon-editor'),hit.match_text);
     }
@@ -2231,6 +4291,257 @@
         }
       }finally{owner.pendingWrites.delete(path);saving--}
     };
+    function renderDeleteProjectModal(){
+      const info=pendingDeleteProject;
+      if(!info)return;
+      $('delete-project-title').textContent=t('deleteProjectTitle');
+      $('delete-project-target').textContent=info.displayName;
+      $('delete-project-path').textContent=info.canonicalRoot || info.projectId;
+      $('delete-project-stats').textContent=info.isEmpty
+        ? t('deleteProjectEmptyStats')
+        : t('deleteProjectStats')(info.cardsCount,info.tasksCount,info.activeTurns);
+      $('delete-project-safe-note').textContent=t('deleteProjectSafeNote');
+      $('delete-project-ack-text').textContent=t('deleteProjectAck');
+      $('delete-project-confirm').textContent=t('deleteProjectConfirm');
+      $('delete-project-cancel').textContent=t('cancel');
+      const ackRow=$('delete-project-ack-row'), ack=$('delete-project-ack');
+      ackRow.hidden=info.isEmpty;
+      $('delete-project-confirm').disabled=saving>0 || (!info.isEmpty && !ack.checked);
+    }
+    function closeDeleteProjectModal(){
+      pendingDeleteProject=null;
+      $('delete-project-ack').checked=false;
+      $('delete-project-modal').hidden=true;
+    }
+    $('delete-project').onclick=()=>{
+      const id=project.value;
+      if(!id || saving || refreshing)return;
+      const meta=projects.find(p=>p.project_id===id);
+      const ov=lastOverview?.project_id===id?lastOverview:null;
+      const cardsCount=ov?(ov.cards?.length || 0):0;
+      const tasksCount=ov?(ov.tasks?.filter(x=>x.status==='open').length || 0):0;
+      const activeTurns=ov?(ov.branch_context?.total_active_turns || 0):0;
+      const hasCanon=ov?!!(ov.pinned_canon || '').trim():false;
+      const hasHead=ov?!!(ov.head_text || '').trim():false;
+      const isEmpty=ov ? (!cardsCount && !tasksCount && !activeTurns && !hasCanon && !hasHead) : false;
+      pendingDeleteProject={
+        projectId:id,
+        displayName:meta?.display_name || id,
+        canonicalRoot:meta?.canonical_root || ov?.canonical_root || '',
+        cardsCount, tasksCount, activeTurns, isEmpty,
+      };
+      $('delete-project-ack').checked=false;
+      renderDeleteProjectModal();
+      $('delete-project-modal').hidden=false;
+    };
+    $('delete-project-ack').onchange=()=>{
+      if(pendingDeleteProject)$('delete-project-confirm').disabled=saving>0 || (!pendingDeleteProject.isEmpty && !$('delete-project-ack').checked);
+    };
+    $('delete-project-cancel').onclick=()=>closeDeleteProjectModal();
+    $('delete-project-modal').onclick=e=>{if(e && e.target===$('delete-project-modal'))closeDeleteProjectModal();};
+    $('delete-project-confirm').onclick=async()=>{
+      const info=pendingDeleteProject;
+      if(!info || saving)return;
+      if(!info.isEmpty && !$('delete-project-ack').checked)return;
+      saving++;
+      $('delete-project-confirm').disabled=true;
+      try{
+        await request('/projects/'+encodeURIComponent(info.projectId),'DELETE');
+        closeDeleteProjectModal();
+        if(workspace){
+          workspace.edits?.clear?.();
+          workspace.conflicts?.clear?.();
+          workspace.undoStack && (workspace.undoStack.length=0);
+        }
+        lastOverview=null;
+        dirty=false;
+        const data=await request('/projects');
+        await loadProjects(data);
+        $('notice').textContent=t('deletedProjectNotice')(info.displayName);
+      }catch(e){
+        $('notice').textContent=e.message;
+        if(pendingDeleteProject)renderDeleteProjectModal();
+      }finally{saving--}
+    };
+    function resolveCurrentModeHarness(d){
+      const ms=d?.mode_state || modeState;
+      if(ms?.current_harness && MODE_HARNESSES.includes(ms.current_harness))return ms.current_harness;
+      if(embedded)return 'antigravity';
+      const activeHost=d?.branch_context?.active_sessions?.find(r=>r.session_id===d?.branch_context?.current_session_id)?.source_harness
+        || d?.handoff?.last_harness || d?.backend_info?.scoped_harness;
+      if(activeHost && MODE_HARNESSES.includes(activeHost))return activeHost;
+      if(MODE_HARNESSES.includes(modeSelectedHarness))return modeSelectedHarness;
+      return 'antigravity';
+    }
+    function modeEntryFor(harness){
+      const h=MODE_HARNESSES.includes(harness)?harness:'antigravity';
+      const entry=modeState?.harnesses?.[h];
+      if(entry && typeof entry==='object')return entry;
+      const fallback=(modeState?.active==='enhanced')?'enhanced':'standard';
+      return {configured_mode:fallback,effective_mode:fallback,source:'default',downgrade_reason:''};
+    }
+    function isHarnessEffectivePro(entry){
+      return entry?.effective_mode==='enhanced';
+    }
+    function isHarnessDegraded(entry){
+      return entry?.configured_mode==='enhanced' && entry?.effective_mode!=='enhanced';
+    }
+    function isHarnessPro(entry){
+      return isHarnessEffectivePro(entry) || isHarnessDegraded(entry);
+    }
+    function describeDegrade(reason){
+      const code=String(reason || '');
+      if(code==='backend_unavailable')return {reason:t('modeReasonBackend'),fix:t('modeFixBackend')};
+      if(code==='requires_app_mode')return {reason:t('modeReasonApp'),fix:t('modeFixApp')};
+      if(code==='gate0_unverified')return {reason:t('modeReasonGate0'),fix:t('modeFixGate0')};
+      return {reason:code || 'degraded',fix:t('modeFixGeneric')};
+    }
+    function renderModeToggle(){
+      const btn=$('mode-toggle-btn');
+      if(!btn)return;
+      if(!modeState || typeof modeState!=='object'){
+        btn.hidden=true;
+        return;
+      }
+      btn.hidden=false;
+      const host=resolveCurrentModeHarness(lastOverview);
+      const entry=modeEntryFor(host);
+      const activePro=isHarnessEffectivePro(entry);
+      const degraded=isHarnessDegraded(entry);
+      btn.textContent=degraded?t('modeBtnDegraded'):activePro?t('modeBtnStandard'):t('modeBtnPro');
+      btn.className=degraded?'mode-toggle-btn mode-toggle-degraded':activePro?'mode-toggle-btn mode-toggle-active':'mode-toggle-btn';
+      btn.disabled=modeSaving;
+      const hostLabel=HARNESS_LABELS[host] || host;
+      const srcLabel=entry.source==='project_harness'?t('modeScopeProject'):entry.source==='harness'?t('modeScopeHarness'):t('modeScopeDefault');
+      const curLabel=degraded?t('modeBtnDegraded'):activePro?t('modeBtnPro'):t('modeBtnStandard');
+      const deg=degraded?describeDegrade(entry.downgrade_reason):null;
+      const down=deg?' · '+deg.reason+' · '+deg.fix:'';
+      btn.title=hostLabel+': '+curLabel+' ('+srcLabel+')'+down;
+    }
+    function syncModeState(d){
+      if(d && d.mode_state && typeof d.mode_state==='object'){
+        modeState=d.mode_state;
+        if(!modeModalOpen)modeSelectedHarness=resolveCurrentModeHarness(d);
+      }else if(!d || d.mode_state===undefined){
+        if(!modeModalOpen)modeState=null;
+      }
+      renderModeToggle();
+      if(modeModalOpen)renderModeSwitchModal();
+    }
+    function syncModeModalDefaults(){
+      const entry=modeEntryFor(modeSelectedHarness);
+      const turningOff=isHarnessPro(entry);
+      const hasProject=!!project.value;
+      const onlyProj=$('mode-modal-project-only');
+      if(onlyProj)onlyProj.checked=turningOff && hasProject && entry.source==='project_harness';
+    }
+    function renderModeSwitchModal(){
+      const host=MODE_HARNESSES.includes(modeSelectedHarness)?modeSelectedHarness:'antigravity';
+      const entry=modeEntryFor(host);
+      const turningOff=isHarnessPro(entry);
+      $('mode-modal-title').textContent=turningOff?t('modeDisableTitle'):t('modeEnableTitle');
+      $('mode-modal-question').textContent=turningOff?t('modeDisableQuestion'):t('modeEnableQuestion');
+      $('mode-modal-confirm').textContent=t('modeConfirmYes');
+      $('mode-modal-cancel').textContent=t('cancel');
+      $('mode-modal-project-text').textContent=t('modeOnlyThisProject');
+      const sel=$('mode-modal-harness');
+      sel.hidden=embedded;
+      sel.value=host;
+      const projLabel=$('mode-modal-project-label');
+      const hasProject=!!project.value;
+      projLabel.hidden=!hasProject;
+      $('mode-modal-scope-row').hidden=embedded && !hasProject;
+      const degHint=$('mode-modal-degraded-hint');
+      if(degHint){
+        if(isHarnessDegraded(entry)){
+          const deg=describeDegrade(entry.downgrade_reason);
+          degHint.textContent=t('modeDegradedDetail')(deg.reason,deg.fix);
+          degHint.hidden=false;
+        }else{
+          degHint.textContent='';
+          degHint.hidden=true;
+        }
+      }
+      const folds=Number(modeState?.active_folds_count ?? lastOverview?.in_flight_folds?.length ?? 0);
+      const drain=$('mode-modal-drain-hint');
+      if(turningOff && folds>0){
+        drain.textContent=t('modeDrainHint')(folds);
+        drain.hidden=false;
+      }else{
+        drain.textContent='';
+        drain.hidden=true;
+      }
+      $('mode-modal-confirm').disabled=modeSaving;
+      $('mode-modal-cancel').disabled=modeSaving;
+    }
+    function closeModeSwitchModal(){
+      modeModalOpen=false;
+      $('mode-switch-modal').hidden=true;
+    }
+    $('mode-switch-modal').hidden=true;
+    $('mode-modal-degraded-hint').hidden=true;
+    $('mode-modal-drain-hint').hidden=true;
+    $('mode-toggle-btn').onclick=()=>{
+      if(!modeState || modeSaving)return;
+      modeSelectedHarness=resolveCurrentModeHarness(lastOverview);
+      modeModalOpen=true;
+      syncModeModalDefaults();
+      renderModeSwitchModal();
+      $('mode-switch-modal').hidden=false;
+    };
+    $('mode-modal-harness').onchange=function(){
+      if(!MODE_HARNESSES.includes(this.value))return;
+      modeSelectedHarness=this.value;
+      syncModeModalDefaults();
+      renderModeSwitchModal();
+    };
+    $('mode-modal-cancel').onclick=()=>closeModeSwitchModal();
+    $('mode-switch-modal').onclick=e=>{if(e && e.target===$('mode-switch-modal') && !modeSaving)closeModeSwitchModal();};
+    $('mode-modal-confirm').onclick=async()=>{
+      if(!modeState || modeSaving)return;
+      const host=embedded?resolveCurrentModeHarness(lastOverview):$('mode-modal-harness').value;
+      const entry=modeEntryFor(host);
+      const targetMode=isHarnessPro(entry)?'standard':'enhanced';
+      const onlyProject=!!project.value && !!$('mode-modal-project-only').checked;
+      const payload={
+        mode:targetMode,
+        harness:host,
+        scope:onlyProject?'project_harness':'harness',
+        ...(onlyProject?{project_id:project.value}:(project.value?{project_id:project.value}:{})),
+      };
+      modeSaving=true;
+      renderModeToggle();
+      renderModeSwitchModal();
+      try{
+        const updated=await request('/modes','PUT',payload);
+        if(updated && typeof updated==='object'){
+          modeState=updated;
+          if(lastOverview)lastOverview.mode_state=updated;
+        }
+        closeModeSwitchModal();
+        renderModeToggle();
+        const hostLabel=HARNESS_LABELS[host] || host;
+        const postEntry=modeEntryFor(host);
+        let switchMsg='';
+        if(targetMode==='enhanced' && isHarnessDegraded(postEntry)){
+          const deg=describeDegrade(postEntry.downgrade_reason);
+          switchMsg=t('modeSwitchedDegraded')(hostLabel,deg.reason,deg.fix);
+        }else{
+          switchMsg=targetMode==='enhanced'
+            ? t('modeSwitchedPro')(hostLabel,onlyProject)
+            : t('modeSwitchedStd')(hostLabel,onlyProject);
+        }
+        if(project.value)await refresh();
+        $('notice').textContent=switchMsg;
+      }catch(e){
+        $('notice').textContent=e.message;
+        renderModeSwitchModal();
+      }finally{
+        modeSaving=false;
+        renderModeToggle();
+        if(modeModalOpen)renderModeSwitchModal();
+      }
+    };
     function populateBranches(preferred){
       $('rename-controls').hidden=true;
       branch.replaceChildren();
@@ -2258,15 +4569,67 @@
       populateProjects(data);
       if(projects.length){
         document.querySelectorAll('button').forEach(b=>b.disabled=false);
+        $('project-profile-select').disabled=false;
         renderDiagnostics();
         const preferredBranch=data.active_branch || (project.value===data.latest_active?.project_id ? data.latest_active.git_branch : undefined);
         return project.onchange(preferredBranch);
       }
+      $('project-profile-select').disabled=true;
+      $('corrections-section').hidden=true;
+      $('correction-composer').hidden=true;
+      correctionState=null; correctionKey=''; corrPendingId=null;
+      $('rollover-section').hidden=true;
+      $('bg-activity-box').hidden=true;
+      $('stale-head-badge').hidden=true;
+      if($('stale-head-details')){$('stale-head-details').hidden=true;$('stale-head-details').replaceChildren();}
+      $('rollover-recommend-pill').hidden=true;
+      lastOverview=null;
+      $('pinned-canon-editor').value='';
+      $('head-state-editor').value='';
+      for(const id of ['open-tasks-list','pin-proposals-banner','canon-conflicts-banner','corrections-list','corrections-pending-box','corrections-history-details','rhythm-status','cards-list','recall-results','branch-context-status','rollover-tickets-list','bg-activity-list'])$(id).replaceChildren();
       $('notice').textContent=t('initHint');
       $('rhythm-status').textContent=$('quota-status').textContent='—';
-      document.querySelectorAll('button').forEach(b=>{if(b.id!=='lang-toggle' && b.id!=='refresh-btn' && !b.id.startsWith('diagnostics-'))b.disabled=true;});
+      document.querySelectorAll('button').forEach(b=>{if(b.id!=='lang-toggle' && b.id!=='refresh-btn' && b.id!=='restart-daemon-btn' && b.id!=='mode-toggle-btn' && !b.id.startsWith('mode-modal-') && !b.id.startsWith('diagnostics-') && !b.id.startsWith('canon-tab-') && !b.id.startsWith('global-scope-') && !b.id.startsWith('view-tab-') && !b.id.startsWith('gh-') && !b.id.startsWith('delete-project-') && b.id!=='open-global-hub-btn')b.disabled=true;});
     }
-    request('/projects').then(data=>{if(!projects.length)return loadProjects(data)});
+    async function syncLiveProjects(hint=null,discard=null){
+      const data=await request('/projects');
+      liveProjectsLoaded=true;
+      const liveList=Array.isArray(data?.projects)?data.projects:[];
+      const liveIds=new Set(liveList.map(p=>p.project_id));
+      const desiredId=(hint?.active_project_id && liveIds.has(hint.active_project_id))
+        ? hint.active_project_id
+        : (project.value && liveIds.has(project.value) ? project.value : undefined);
+      const desiredProj=desiredId ? liveList.find(p=>p.project_id===desiredId) : null;
+      const desiredBranch=desiredProj
+        ? ((hint?.active_project_id===desiredId && hint?.active_branch && desiredProj.branches.includes(hint.active_branch))
+          ? hint.active_branch
+          : (project.value===desiredId && branch.value && desiredProj.branches.includes(branch.value) ? branch.value : undefined))
+        : undefined;
+      if(desiredId && desiredId===project.value && (!desiredBranch || desiredBranch===branch.value)){
+        populateProjects({...data,active_project_id:desiredId});
+        populateBranches(desiredBranch || branch.value);
+        return refresh(false,discard);
+      }
+      return loadProjects({...data,active_project_id:desiredId,active_branch:desiredBranch});
+    }
+    request('/projects').then(data=>{
+      liveProjectsLoaded=true;
+      const liveList=Array.isArray(data?.projects)?data.projects:[];
+      const liveIds=new Set(liveList.map(p=>p.project_id));
+      const hint=toolResultHint;
+      const activeId=(hint?.active_project_id && liveIds.has(hint.active_project_id))
+        ? hint.active_project_id
+        : undefined;
+      const activeProj=activeId ? liveList.find(p=>p.project_id===activeId) : null;
+      const activeBranch=(activeProj && hint?.active_branch && activeProj.branches.includes(hint.active_branch))
+        ? hint.active_branch
+        : undefined;
+      const sameList=projects.length===liveList.length &&
+        projects.every((p,i)=>p.project_id===liveList[i].project_id &&
+          JSON.stringify(p.branches)===JSON.stringify(liveList[i].branches));
+      if(sameList && projects.length && (!activeId || project.value===activeId))return;
+      return loadProjects({...data,active_project_id:activeId,active_branch:activeBranch});
+    });
   </script>
 </body>
 </html>

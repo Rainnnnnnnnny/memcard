@@ -140,6 +140,7 @@ def test_codex_repair(damage):
     assert find("hooks.codex").severity == "ok"
     assert "--app" in path.read_text("utf8") and "# retain" in path.read_text("utf8")
     assert CODEX_HOOK_COMMANDS == {"SessionStart": "memcard hook codex session-start",
+                                  "UserPromptSubmit": "memcard hook codex user-prompt-submit",
                                   "PreCompact": "memcard hook codex pre-compact", "Stop": "memcard hook codex stop"}
     assert all(cmd in adapter.hooks_path.read_text("utf8") for cmd in CODEX_HOOK_COMMANDS.values())
 
@@ -151,7 +152,7 @@ def test_claude_port(isolated, monkeypatch):
     assert find("hooks.claude").severity == "warn"
     repair.apply_repairs()
     text = adapter.settings_path.read_text("utf8")
-    assert text.count(state.base_url) == text.count(state.token) == 3
+    assert text.count(state.base_url) == text.count(state.token) == 4
     assert "--app" in (Path.home() / ".claude.json").read_text("utf8")
     assert find("hooks.claude").severity == "ok"
 

@@ -20,12 +20,14 @@ CLAMP_TOKENS: tuple[float, float] = (3000.0, 32000.0)
 
 # Only natural closures feed baseline estimation; detox/emergency are strictly excluded.
 NATURAL_TRIGGERS: frozenset[str] = frozenset({"is_close", "topic_shift", "manual_fold", "feedback_unfold", "bootstrap"})
-EXCLUDED_TRIGGERS: frozenset[str] = frozenset({"detox", "emergency", "safety_guardrail"})
+EXCLUDED_TRIGGERS: frozenset[str] = frozenset(
+    {"detox", "emergency", "safety_guardrail", "single_turn_milestone", "milestone", "auto_rollover"}
+)
 
 
 def fold_pressure(turns, prose, context, folded, rhythm):
-    """Shared recommendation. Hooks separately enforce a two-turn interruption floor."""
-    if context >= 120_000 and (not folded or turns >= max(2, rhythm.t_hat * 0.5)):
+    """Shared fold pressure recommendation (enforces a two-turn floor for cliff alerts)."""
+    if context >= 120_000 and turns >= (max(2, rhythm.t_hat * 0.5) if folded else 2):
         return "cliff"
     if turns >= rhythm.t_hat or prose >= rhythm.k_hat:
         return "pressure"

@@ -373,7 +373,8 @@ async def apply_bootstrap(engine, manager, scope, items, *, calibrate_rhythm=Tru
 
     repo = manager.repo
     items = sorted(items, key=lambda i: -i.modified_at)
-    result = await asyncio.to_thread(_offline, repo, scope, items, "engineering", calibrate_rhythm,
+    project_profile = repo.get_project_profile(scope.project_id)
+    result = await asyncio.to_thread(_offline, repo, scope, items, project_profile, calibrate_rhythm,
                                      import_latest_active, max(1, min(20, max_active_turns)))
     skipped = []
     folded = []

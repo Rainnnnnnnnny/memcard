@@ -1,4 +1,4 @@
-# MemCard v0.3.0 — Optional BYOK / Ollama Transparent Proxy configuration (`episodic-ctx serve --config config.yaml`)
+# MemCard v0.4.0 — Optional BYOK / Ollama Transparent Proxy configuration (`episodic-ctx serve --config config.yaml`)
 # Note: Zero-key Companion Mode (`memcard install` / `memcard ui`) runs out of the box using `~/.memcard/config.yaml`
 # without needing this file or any external API keys.
 # Supported client paths: /v1/chat/completions, /v1/responses, /v1/messages
@@ -63,3 +63,25 @@ orchestration:
 storage:
   root_dir: "./sessions"
   sqlite_path: "./sessions/index.db"
+
+# Companion Mode v0.4.0 optional overrides (usually placed in `~/.memcard/config.yaml` and managed via `/ui` Pro Mode):
+# modes:
+#   active: "standard"                 # "standard" | "enhanced"
+#   per_harness: {}                    # e.g. antigravity: "enhanced", codex: "enhanced"
+#   per_project_harness: {}            # e.g. "<project_id>::codex": "enhanced"
+#   enhanced:
+#     max_concurrent_workers: 2        # 1..2 global concurrent async folders
+#     canon_sync: "on_change"          # "on_change" | "off"
+#     rollover_assist: true
+#     smart_pre_gate: true
+#     executors:
+#       antigravity: "subagent_inherit"
+#       codex: "silent_cli_primary"
+#       claude_code: "silent_cli_primary"
+#
+# handoff:
+#   on_downgrade: "drain"              # "drain" | "cancel"
+#   stale_head_policy: "auto_augment"  # "auto_augment" | "prompt_sync"
+#   accept_cross_mode_tickets: true
+#   preload_canon_hash_in_standard: true
+#   auto_delta_return: true
