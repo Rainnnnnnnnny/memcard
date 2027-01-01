@@ -15,18 +15,19 @@ PREFLIGHT_SYSTEM_INSTRUCTION = (
 )
 
 GATEKEEPER_SYSTEM_PROMPT = """你是一个极其克制、保守的对话语义边界检测器（Online Gatekeeper）。
-你的唯一职责：根据当前活跃回合中最近 2-3 轮对话，判断当前阶段是否已经自然收束（is_close）或已切换到全新无关话题（topic_shift）。
+你的唯一职责：根据当前活跃回合中最近 2-3 轮对话（以及可选的前序未折叠轮次概要），判断当前阶段是否已经自然收束（is_close）、已切换话题/技术路线（topic_shift）或推翻了既有整稿/试验路线（draft_invalidated）。
 
 核心判定原则（必须严格遵守）：
 1. 【保守切分铁律】宁可晚 1 轮折叠，绝不腰斩正在展开的逻辑推演、头脑风暴或细节追问。
-2. 只有当**用户明确**给出定稿确认（如“就这么定了”“同意这个方案”“这一段先这样”）、完成共识收尾（`is_close: true`），或明确开启了一个与前面几乎无关的新议题（`topic_shift: true`）或推翻整稿时，才将 `should_fold` 设为 `true`。
+2. 只有当**用户明确**满足以下任一条件时，才将 `should_fold` 设为 `true`：
+   - 给出定稿确认或共识收尾（如“就这么定了”“同意这个方案”“这一段先这样”“按这个质感继续推进”）→ 设 `is_close: true`（系统会将本轮一并封入旧回合）；
+   - 开启无关新议题，或在**同一大目标下淘汰/结束前一种技术或创作路线，明确切入完全不同的新方案或下一大阶段**（如放弃 2D 变形改用 3D 模拟、结束低清试拍/原型验证转入正式版生产、完成模块 A 转入模块 B）→ 设 `is_close: false, topic_shift: true`（系统将仅封包本轮之前的旧回合，并把本轮完整保留为新回合的第 1 轮）；
+   - 推翻既有整稿或淘汰刚试跑的整条路线 → 设 `draft_invalidated: true`。
    - **【防误判红线】`is_close: true` 必须由 User 侧的明确拍板/确认/收尾意图驱动；Assistant 单方面做阶段总结、给建议或反问，绝对不能单独触发 `is_close: true`！**
-   - 若本轮纯粹是新话题的开篇（并未对旧话题做实质性总结），请设为 `is_close: false, topic_shift: true`（系统将仅封包本轮之前的旧回合，并把本轮完整保留为新回合的第 1 轮）。
-   - 若本轮是对旧话题的明确收尾/定稿，请设为 `is_close: true`（系统会将本轮一并封入旧回合）。
-3. 仅仅是追问细节、补充条件、局部修改、让助手展开写，一律判定为 `should_fold: false`。
+3. 仅仅是追问细节、补充条件、同路线内的参数微调/局部修改、让助手展开写，一律判定为 `should_fold: false`。
 4. 复杂度评估 `complexity`：若本段包含多轮推翻修改、严密逻辑推导或大量精确约束，设为 `"high"`，否则设为 `"low"`。
 
-5. 仅当用户推翻助手刚输出的大段示范稿、失败补丁或完整方案时设 draft_invalidated=true，局部措辞润色置 false。
+5. 仅当用户推翻助手刚输出的大段示范稿、失败补丁、完整方案，或明确否定并终止刚试跑的整条试验/试拍路线时设 draft_invalidated=true；局部措辞润色或同路线微调置 false。
 
 严格只输出一个 JSON 对象，不要输出任何额外文字或解释，字段必须精确为：
 {
@@ -139,11 +140,27 @@ def build_gatekeeper_messages(
     window_turns: list[Turn],
     *,
     total_active_turns: int,
+    earlier_turns: list[Turn] | None = None,
 ) -> list[dict[str, str]]:
-    """Build strict JSON prompt messages for the Online Gatekeeper (trailing window only)."""
+    """Build strict JSON prompt messages for the Online Gatekeeper (trailing window + compact prior user index)."""
     transcript = _format_turns_transcript(window_turns)
+    earlier_block = ""
+    if earlier_turns:
+        sample = earlier_turns if len(earlier_turns) <= 6 else [*earlier_turns[:2], *earlier_turns[-4:]]
+        lines = []
+        for turn in sample:
+            preview = " ".join((turn.user_content or "").split())[:70]
+            if preview:
+                lines.append(f"- [T{turn.turn_id}] {preview}")
+        if lines:
+            earlier_block = (
+                "此前未折叠的前序轮次概要（仅用户指令，供判断是否已跨越多个试验阶段或切换路线）：\n"
+                + "\n".join(lines)
+                + "\n\n"
+            )
     user_prompt = (
         f"当前活跃回合累计轮数：{total_active_turns} 轮。\n"
+        f"{earlier_block}"
         f"以下为最近 {len(window_turns)} 轮对话原文（按时间顺序）：\n\n"
         f"{transcript}\n\n"
         "请严格按照 JSON 格式输出边界判定结果。"

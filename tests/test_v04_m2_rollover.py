@@ -370,7 +370,7 @@ async def test_m2_six_gates_and_schema(tmp_path, monkeypatch):
     tools = await create_mcp_server(enable_mcp_app=False).list_tools()
     schema = next(t.inputSchema for t in tools if t.name == "memcard_unfold")
     assert "recovery_token" in schema["properties"] and schema["required"] == ["episode_id"]
-    assert "lease" in schema["properties"] and "lease" not in schema["required"] and __version__ == "0.4.0"
+    assert "lease" in schema["properties"] and "lease" not in schema["required"] and __version__ == "0.4.1"
     src = Path(__file__).parents[1] / "src" / "episodic_ctx"
     assert "storage/rollover.py" in (src / "daemon/lifecycle.py").read_text("utf8")
     assert (src / "ui/panel.html").read_text("utf8").count("window.setInterval(pollOverview,5000)") == 1

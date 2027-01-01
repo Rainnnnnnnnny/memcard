@@ -306,6 +306,9 @@ def calibrate_rhythm_from_transcripts(repo, scope, items, *, task_type="engineer
 
 
 def _import(repo, scope, item, limit, parsed):
+    from episodic_ctx.harnesses.base import cursor_hash as compute_cursor_hash
+    path = Path(item.transcript_path)
+    boundary = compute_cursor_hash(path, parsed.new_offset) if path.is_file() else ""
     with repo.fold_transaction():
         if _flags(repo, scope, item)[0] or not parsed.turns:
             return None
@@ -317,6 +320,9 @@ def _import(repo, scope, item, limit, parsed):
             repo.append_turn(sid, t.user_content, t.assistant_content, raw_messages=t.raw_messages,
                              prose_token_estimate=t.prose_token_estimate, io_token_estimate=t.io_token_estimate)
         repo.advance_transcript(meta, parsed.new_offset)
+        if boundary:
+            with repo._connect() as db:
+                db.execute("UPDATE sessions SET cursor_hash=? WHERE session_id=?", (boundary, sid))
         repo.update_session_host_tokens(sid, total_tokens=parsed.host_total_tokens,
             delta_tokens=parsed.host_delta_tokens, context_tokens=parsed.host_context_tokens,
             context_window=parsed.host_context_window, host_model=parsed.host_model)

@@ -2,6 +2,22 @@
 
 All notable changes to MemCard (`memcard-ctx`) will be documented in this file.
 
+## [0.4.1] - 2027-01-01
+
+Reliability & live-usability patch release improving background folding on continuous iterative/creative workflows and non-destructively hiding host-deleted conversations from active fold lists.
+
+### Fixed
+- **Iterative / Creative Route-Pivot Gatekeeper Guidance & Prior-Turn Context (`consolidator/prompts.py`, `gatekeeper/async_llm.py`)**:
+  - Broadened `GATEKEEPER_SYSTEM_PROMPT` so `topic_shift` covers abandoning/finishing a prior technical or creative route and pivoting to a fundamentally different approach or next major stage within the same overarching goal (e.g., 2D prototype to 3D simulation, low-res test to production render), and `draft_invalidated` covers rejecting an entire trial route — while keeping the user-driven `is_close` redline and no-cut-on-minor-tweaks discipline intact.
+  - Added a compact bounded prior-turn user-prompt overview (up to 6 earlier turns, ≤70 chars each) to `build_gatekeeper_messages` when active turns exceed the trailing 3-turn window, plus real context-window utilization percentage in the pressure prompt and creative/experimental stage examples in the pressure-gated `milestone_prefix` rule.
+- **Standard-Mode Pressure Milestone Unlock & White-Box Gate Auditing (`daemon/routes_hooks.py`)**:
+  - Enabled pressure-gated T-1 `milestone_prefix` lookback (preserving write isolation and both deterministic hard vetoes) for `Standard` mode alongside `Enhanced` mode, while keeping `smart_pre_gate` scoped to `Enhanced` mode.
+  - Recorded `silent_fold_gate` and real `silent_fold_error` events in `Standard` mode (excluding unauthenticated zero-key no-ops) so background hold decisions and transient timeouts surface clearly in `/ui` Recent Activity.
+- **Non-Destructive Filtering of Host-Deleted Conversations (`storage/sqlite_repo.py`, `mcp_server/server.py`, `daemon/routes_hooks.py`, `daemon/routes_ui.py`, `storage/rollover.py`, `onboarding/bootstrap.py`)**:
+  - Added `is_transcript_deleted(transcript_path, cursor_hash)` checking `os.stat` outside the SQLite lock strictly for previously observed on-disk host transcripts (`cursor_hash` non-empty) that now return `FileNotFoundError`, keeping proxy/synthetic sessions and transient I/O errors untouched.
+  - Automatically excluded deleted host conversations from manual fold dropdown candidates (`fold_candidates`), one-click fold ambiguity, parameterless `memcard_fold`, active-buffer previews, rollover `recent_active_sources`, and cross-host delta tails — while preserving 100% of already-frozen cards (in `/overview`, handoff previews, and `/search`) and historical billed token totals.
+  - Persisted `cursor_hash` during `memcard bootstrap` imports so imported transcripts later deleted in the host are detected consistently.
+
 ## [0.4.0] - 2026-12-27
 
 Major feature & architecture milestone: **Enhanced Mode (Pro Mode)** with same-host async folding, **Targeted Clean Rollover & Zero-Click Cross-Host Delta Return**, **Lightweight Cross-Card Corrections & One-Click Canon Sync**, **Global Memory Hub & Project Profiles**, and **24+ concurrency/integrity hardening fixes** — while preserving all **6 locked compatibility gates**.

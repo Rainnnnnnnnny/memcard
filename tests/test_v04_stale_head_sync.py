@@ -303,8 +303,8 @@ def test_panel_stale_head_preview_sync_button_and_antigravity_live_tasks_rules(t
         check=True,
     )
 
-    # 3) Verify all 6 locked compatibility gates + version 0.4.0
-    assert __version__ == "0.4.0"
+    # 3) Verify all 6 locked compatibility gates + version 0.4.1
+    assert __version__ == "0.4.1"
     html = UI_PANEL_PATH.read_text("utf-8")
     for banned in ("innerHTML", "http://", "https://", "prompt(", ".classList", ".setAttribute("):
         assert banned not in html

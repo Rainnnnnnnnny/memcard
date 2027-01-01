@@ -260,11 +260,12 @@ def observed_build(engine, project, host=None, build=None):
 
 def _current_meter(telemetry, sessions, host, session_id):
     """Resolve within the requested branch, never borrowing another host's meter."""
-    rows = [r for r in telemetry if not host or r["source_harness"] == host]
+    all_rows = [r for r in telemetry if not host or r["source_harness"] == host]
     if session_id:
-        explicit = next((r for r in rows if r["session_id"] == session_id), None)
+        explicit = next((r for r in all_rows if r["session_id"] == session_id), None)
         if explicit:
             return explicit
+    rows = [r for r in all_rows if not r.get("transcript_deleted")]
     # Codex background shells emit both SessionStart and UserPromptSubmit.
     # A path or event alone cannot displace an observed session. Keep their
     # timestamps so a real window becomes eligible when its first data arrives.
@@ -274,7 +275,7 @@ def _current_meter(telemetry, sessions, host, session_id):
     if focused and focused["hook_focused_at"]:
         return focused
     # Pre-upgrade history has no foreground timestamps.
-    visible = (r for r in sessions if not host or r["source_harness"] == host)
+    visible = (r for r in sessions if (not host or r["source_harness"] == host) and not r.get("transcript_deleted"))
     return (max(visible, key=lambda r: (r["last_turn_at"] or r["last_activity_at"], bool(r["active_turns"]),
                                         r["updated_at"], r["session_id"]), default=None)
             or next((r for r in rows if r["host_context_tokens"]), None)
@@ -434,7 +435,8 @@ def overview(engine, m, s, *, include_cards=False, available=None, host=None, mc
                [(a["event_type"], a["created_at"], a["detail"]) for a in data["recent_activity"]],
                [(t.id, t.status, t.priority, t.text) for t in tasks],
                [(c.session_id, c.episode_id, c.revision) for c in cards],
-               current, turns, context["total_active_turns"], context["total_main_tokens"], busy, data["card_language"])
+               current, turns, context["total_active_turns"], context["total_main_tokens"],
+               sum(bool(r.get("transcript_deleted")) for r in telemetry), busy, data["card_language"])
     data["state_version"] = hashlib.sha256(json.dumps(version).encode()).hexdigest()[:16]
     if include_cards:
         data["cards"] = cards
@@ -495,8 +497,8 @@ def build_cross_host_delta(m, s, *, minutes: int = 30, session_id=None, since=No
             if sid == session_id or sid in reserved or (sid not in cards_by_sid and (row.get("last_activity_at") or "") <= cutoff):
                 continue
             sess_cards = cards_by_sid.get(sid, [])[-2:]
-            active_turns = m.repo.get_active_turns(sid)
-            updated = rollover.tail_updates(m.repo, sid, cutoff)
+            active_turns = [] if row.get("transcript_deleted") else m.repo.get_active_turns(sid)
+            updated = rollover.tail_updates(m.repo, sid, cutoff) if active_turns else set()
             recent_tail = [t for t in active_turns if t.turn_id in updated]
             tail_preview = [
                 dict(

@@ -905,7 +905,7 @@ def test_panel_html_global_hub_full_page_dual_tab_409_undo_and_search_via_node()
 
 @pytest.mark.asyncio
 async def test_direction2_all_six_locked_compatibility_gates_and_build_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.4.1"
 
     # Gate 1: MCP tool counts strictly locked at 8 / 11
     s8 = create_mcp_server(enable_mcp_app=False)

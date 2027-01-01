@@ -483,7 +483,7 @@ setImmediate(async()=>{
     subprocess.run(["node", "--unhandled-rejections=strict", "-"], input=stale_replay_js, encoding="utf-8", timeout=12, check=True)
 
     # Verify all 6 locked compatibility gates + version sync
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.4.1"
     s8 = create_mcp_server(enable_mcp_app=False)
     s11 = create_mcp_server(enable_mcp_app=True)
     assert tuple(t.name for t in await s8.list_tools()) == MCP_TOOL_NAMES

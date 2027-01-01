@@ -140,17 +140,27 @@ class AsyncLLMGatekeeper(BaseGatekeeper):
                 )
 
         window = active_turns[-self.orchestration.gatekeeper_window_turns :]
-        messages = build_gatekeeper_messages(window, total_active_turns=len(active_turns))
+        earlier_turns = active_turns[: -len(window)] if len(active_turns) > len(window) else None
+        messages = build_gatekeeper_messages(
+            window,
+            total_active_turns=len(active_turns),
+            earlier_turns=earlier_turns,
+        )
         cfg = self.orchestration
         milestone_unlocked = False
         if cfg.gatekeeper_mode == "semantic_llm":
             tokens = self.guardrails.active_token_total(active_turns)
             ctx_tok = context_tokens or 0
+            ctx_note = (
+                f"，当前上下文={ctx_tok}/{context_window_tokens} Token（{ctx_tok / context_window_tokens:.0%}）"
+                if ctx_tok > 0 and context_window_tokens
+                else ""
+            )
             messages[0]["content"] += (
                 f"\n活跃区轮数压力={len(active_turns) / t_limit:.4f}，"
-                f"正文压力={tokens / k_limit:.4f}（正文 {tokens} Token）。"
-                "两个独立比值越高，越需留意自然边界。达到或超过 1 也不能单独触发封包。"
-                "仍在推演或等待验证时继续保留原文。"
+                f"正文压力={tokens / k_limit:.4f}（正文 {tokens} Token）{ctx_note}。"
+                "轮数、正文或上下文占比越高，越应积极识别自然边界、路线切换或阶段里程碑；"
+                "单靠压力达到或超过 1 不能强行腰斩同一未完结推演，仍在推演或等待验证时继续保留原文。"
             )
             milestone_unlocked = bool(
                 allow_milestone_prefix
@@ -159,11 +169,12 @@ class AsyncLLMGatekeeper(BaseGatekeeper):
             )
             if milestone_unlocked:
                 messages[0]["content"] += (
-                    "\n【压力解锁 · 阶段性 T-1 回看规则】当前已进入压力区。仅当前序轮次（倒数第2轮及之前）"
-                    "已形成可验证的阶段成果（回归通过/构建落盘/独立文档/Bug验证修复）且最新一轮已推进至下一子任务、"
-                    "未质疑或否定前轮时，可输出 milestone_prefix=true（同时设 should_fold=true, is_close=false, "
-                    "topic_shift=false），系统将仅归档前序轮次并将最新一轮留在活跃区。若最新一轮仍在质疑、修正或讨论前轮，"
-                    "milestone_prefix 必须为 false。"
+                    "\n【压力解锁 · 阶段性 T-1 回看规则】当前已进入压力区。当前序轮次（倒数第2轮及之前）"
+                    "已形成阶段成果或已证伪并结束前一试验路线（如回归通过/构建落盘/独立文档/Bug验证修复/"
+                    "关键帧或样片产出/淘汰旧技术或低清试拍路线并转入新阶段），且最新一轮已推进至下一子任务或新阶段、"
+                    "未对刚定型的结论提出返工质疑时，应输出 milestone_prefix=true（同时设 should_fold=true, "
+                    "is_close=false, topic_shift=false），系统将仅归档前序轮次并将最新一轮留在活跃区。"
+                    "若最新一轮仍在质疑、纠错或继续修改同一未完成稿件，milestone_prefix 必须为 false。"
                 )
         gate_schema = (
             schemas.GATEKEEPER_MILESTONE_JSON_SCHEMA

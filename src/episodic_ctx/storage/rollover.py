@@ -435,10 +435,13 @@ def multiple_sources(repo, s, sid, stale):
 
 def recent_active_sources(repo, s, exclude_sid: str, *, minutes: int = 30) -> list[str]:
     """Return non-worker sessions on this branch with active unfolded turns within `minutes`."""
+    from episodic_ctx.storage.sqlite_repo import is_transcript_deleted
+
     cutoff = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
     with repo._connect() as db:
         rows = db.execute("""
-            SELECT s.session_id, MAX(MAX(t.created_at,t.extended_at)) AS latest_turn_at
+            SELECT s.session_id, s.transcript_path, s.cursor_hash,
+                   MAX(MAX(t.created_at,t.extended_at)) AS latest_turn_at
             FROM sessions s JOIN turns t ON t.session_id=s.session_id
             WHERE s.project_id=? AND s.git_branch=? AND s.is_internal_worker=0
               AND s.session_id<>? AND t.rolled_back=0 AND t.episode_id IS NULL
@@ -446,8 +449,12 @@ def recent_active_sources(repo, s, exclude_sid: str, *, minutes: int = 30) -> li
             GROUP BY s.session_id
             ORDER BY latest_turn_at DESC, s.session_id
         """, (*_scope(s)[:2], exclude_sid, cutoff)).fetchall()
-    independent = independent_sources(repo, s, (row[0] for row in rows))
-    return [row[0] for row in rows if row[0] in independent]
+    live_ids = [
+        row["session_id"] for row in rows
+        if not is_transcript_deleted(row["transcript_path"], row["cursor_hash"])
+    ]
+    independent = independent_sources(repo, s, live_ids)
+    return [sid for sid in live_ids if sid in independent]
 
 
 def tail_updates(repo, sid, after):

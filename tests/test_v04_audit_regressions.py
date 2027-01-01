@@ -261,3 +261,239 @@ async def test_rollover_hint_scales_for_512k_window_and_preserves_120k_floor(env
     r = await x.c.post("/internal/hook/user-prompt-submit", json=dict(
         cwd=x.cwd, harness="codex", external_session_id="cod258", prompt="check"))
     assert "[MEMCARD ROLLOVER HINT] Context crossed 120k tokens" in r.raise_for_status().json()["inject_text"]
+
+
+async def test_gatekeeper_prompt_includes_prior_turns_context_pressure_and_route_pivots(env, isolated, monkeypatch):
+    from episodic_ctx.consolidator.prompts import GATEKEEPER_SYSTEM_PROMPT
+    from episodic_ctx.llm.backends import BackendJSONResult
+    from episodic_ctx.models import Turn
+
+    assert "Online Gatekeeper" in GATEKEEPER_SYSTEM_PROMPT
+    assert "同一大目标下淘汰/结束" in GATEKEEPER_SYSTEM_PROMPT
+    assert "整条试验/试拍路线" in GATEKEEPER_SYSTEM_PROMPT
+
+    x = Case(env)
+    sid = x.session("creative_pivot", "codex")
+    x.e.rhythm_estimator.lock("engineering", t_hat=7.7, k_hat=13267.0)
+    turns = [
+        Turn(session_id=sid, turn_id=i, user_content=f"route step {i} switch trial", assistant_content=f"done {i}",
+             prose_token_estimate=350)
+        for i in range(1, 13)
+    ]
+    seen_messages = []
+    seen_schemas = []
+
+    async def capture(messages, *, tier, json_schema=None, **kwargs):
+        seen_messages.append(messages)
+        seen_schemas.append(json_schema)
+        return BackendJSONResult(
+            dict(should_fold=True, is_close=False, topic_shift=False, draft_invalidated=False,
+                 invalidation_target="", milestone_prefix=True, complexity="low", reason="stage done"),
+            "mock", "stub",
+        )
+
+    monkeypatch.setattr(x.e.backend, "complete_json", capture)
+    decision = await x.e.gatekeeper.evaluate(
+        active_turns=turns,
+        context_tokens=173_072,
+        context_window_tokens=258_400,
+        allow_milestone_prefix=True,
+        harness="codex",
+    )
+    assert decision.should_fold and decision.milestone_prefix
+    assert "milestone_prefix" in seen_schemas[-1]["properties"]
+    sys_msg = seen_messages[-1][0]["content"]
+    usr_msg = seen_messages[-1][1]["content"]
+    assert "173072/258400 Token（67%）" in sys_msg
+    assert "关键帧或样片产出" in sys_msg
+    # 12 turns with window=3 -> 9 earlier turns capped to first 2 + last 4 = 6 lines (T1, T2, T6, T7, T8, T9).
+    assert "此前未折叠的前序轮次概要" in usr_msg
+    for tid in (1, 2, 6, 7, 8, 9):
+        assert f"- [T{tid}] route step {tid}" in usr_msg
+    assert "- [T4] " not in usr_msg
+
+
+async def test_standard_mode_codex_unlocks_milestone_prefix_and_audits_gate_and_errors(env, isolated, monkeypatch):
+    from episodic_ctx.harnesses.base import IncrementalParseResult
+    from episodic_ctx.llm.backends import BackendJSONResult
+    from episodic_ctx.models import Turn
+
+    x = Case(env)
+    assert x.e.config.modes.active == "standard"
+    x.e.rhythm_estimator.lock("engineering", t_hat=4.0, k_hat=4000.0)
+    x.m.save_branch_state(x.s, head_text="KEEP_STD_HEAD", tasks=["KEEP_STD_TASK"])
+
+    def parse_pressure(self, path, session_id, start_offset=0, **kwargs):
+        if start_offset:
+            return IncrementalParseResult([], start_offset)
+        turns = [
+            Turn(session_id=session_id, turn_id=1, user_content="try 2D warp", assistant_content="2D rendered"),
+            Turn(session_id=session_id, turn_id=2, user_content="try Blender cloth", assistant_content="v1 done"),
+            Turn(session_id=session_id, turn_id=3, user_content="verify GPU render", assistant_content="1080p ready"),
+            Turn(session_id=session_id, turn_id=4, user_content="start shot 7", assistant_content="working on shot 7"),
+        ]
+        return IncrementalParseResult(
+            turns, 200, host_context_tokens=173_072, host_context_window=258_400, host_model="gpt-6.3-astra",
+        )
+
+    monkeypatch.setattr("episodic_ctx.harnesses.codex.CodexAdapter.parse_incremental_turns", parse_pressure)
+    seen_schemas = []
+
+    async def gate_ok(messages, *, tier, json_schema=None, **kwargs):
+        seen_schemas.append(json_schema)
+        props = (json_schema or {}).get("properties") or {}
+        if "should_fold" in props:
+            return BackendJSONResult(
+                dict(should_fold=True, is_close=False, topic_shift=False, draft_invalidated=False,
+                     invalidation_target="", milestone_prefix=True, complexity="low", reason="stage done"),
+                "mock", "stub",
+            )
+        return BackendJSONResult(
+            dict(
+                episode=dict(topic="Shot 6 Blender route", confirmed=['[T2] "Blender" done']),
+                state_snapshot="DO_NOT_OVERWRITE",
+                pending_tasks=["DO_NOT_REPLACE"],
+            ),
+            "mock", "stub",
+        )
+
+    monkeypatch.setattr(x.e.backend, "complete_json", gate_ok)
+    before_samples = x.e.rhythm_estimator.get_baseline("engineering").sample_count
+    (await x.c.post("/internal/hook/stop", json=env[3] | dict(harness="codex", external_session_id="std_ms"))).raise_for_status()
+    await x.e.wait_for_background_tasks()
+
+    sid = x.session("std_ms", "codex")
+    assert any("milestone_prefix" in ((s or {}).get("properties") or {}) for s in seen_schemas)
+    assert [t.turn_id for t in x.repo.get_active_turns(sid)] == [4]
+    assert x.repo.get_session(sid).episode_count == 1
+    head, tasks = x.m.load_branch_state(x.s)
+    assert head == "KEEP_STD_HEAD" and [t.text for t in tasks] == ["KEEP_STD_TASK"]
+    assert x.e.rhythm_estimator.get_baseline("engineering").sample_count == before_samples
+    gate_events = x.repo.list_audit_events(sid, event_type="silent_fold_gate")
+    assert gate_events and gate_events[0]["payload"]["milestone_prefix"] is True
+
+    # Standard mode records genuine Gatekeeper errors in audit_events/recent_activity,
+    # while still skipping unauthenticated native zero-key no-ops.
+    async def gate_timeout(messages, *, tier, **kwargs):
+        raise TimeoutError("codex_cli timeout after 35s")
+
+    monkeypatch.setattr(x.e.backend, "complete_json", gate_timeout)
+    (await x.c.post("/internal/hook/stop", json=env[3] | dict(harness="codex", external_session_id="std_err"))).raise_for_status()
+    await x.e.wait_for_background_tasks()
+    err_sid = x.session("std_err", "codex")
+    err_events = x.repo.list_audit_events(err_sid, event_type="silent_fold_error")
+    assert err_events and err_events[0]["payload"] == {"stage": "gate", "type": "TimeoutError"}
+    ov = (await x.c.get(x.base + "/overview")).raise_for_status().json()
+    assert any(a["event_type"] == "silent_fold_error" and a["detail"] == "TimeoutError" for a in ov["recent_activity"])
+
+    async def gate_unauth(messages, *, tier, **kwargs):
+        raise RuntimeError("refusing unauthenticated remote call")
+
+    monkeypatch.setattr(x.e.backend, "complete_json", gate_unauth)
+    (await x.c.post("/internal/hook/stop", json=env[3] | dict(harness="codex", external_session_id="std_unauth"))).raise_for_status()
+    await x.e.wait_for_background_tasks()
+    unauth_sid = x.session("std_unauth", "codex")
+    assert not x.repo.list_audit_events(unauth_sid, event_type="silent_fold_error")
+
+
+async def test_deleted_host_transcript_excluded_from_fold_candidates_and_preserves_cards(env, isolated, tmp_path, monkeypatch):
+    import json
+    from episodic_ctx.llm.backends import BackendProbeResult
+    from episodic_ctx.storage import rollover
+
+    x = Case(env)
+
+    async def _probe_ok():
+        return BackendProbeResult("codex_cli", True, "ok")
+
+    monkeypatch.setattr(x.e.backend, "probe", _probe_ok, raising=False)
+
+    def write_codex_log(path, prompt: str, reply: str, ctx_tokens: int) -> None:
+        lines = [
+            json.dumps({"type": "event_msg", "payload": {"type": "user_message", "message": prompt}}),
+            json.dumps({"type": "event_msg", "payload": {"type": "agent_message", "message": reply}}),
+            json.dumps({"type": "event_msg", "payload": {
+                "type": "token_count",
+                "info": {
+                    "last_token_usage": {"total_tokens": ctx_tokens},
+                    "total_token_usage": {"total_tokens": ctx_tokens * 2},
+                    "model_context_window": 258400,
+                },
+            }}),
+        ]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    live_log = tmp_path / "codex-live.jsonl"
+    del_zero_log = tmp_path / "codex-deleted-zero.jsonl"
+    del_card_log = tmp_path / "codex-deleted-with-card.jsonl"
+    write_codex_log(live_log, "keep working on shot 6", "rendered shot 6", 173072)
+    write_codex_log(del_zero_log, "can you read this link", "link failed", 31564)
+    write_codex_log(del_card_log, "earlier frozen work", "saved card work", 42000)
+
+    # Ingest all three real transcripts via Stop hook (below min_turns=3 -> stay active, cursor_hash populated).
+    for ext, log_path in [("live", live_log), ("del_zero", del_zero_log), ("del_card", del_card_log)]:
+        (await x.c.post("/internal/hook/stop", json=dict(
+            cwd=x.cwd, harness="codex", external_session_id=ext, transcript_path=str(log_path),
+        ))).raise_for_status()
+    await x.e.wait_for_background_tasks()
+
+    live_sid = x.session("live", "codex")
+    del_zero_sid = x.session("del_zero", "codex")
+    del_card_sid = x.session("del_card", "codex")
+
+    # Freeze one card on del_card_sid, then append an extra unfolded tail turn before deleting its transcript.
+    await x.commit(del_card_sid, confirmed=['[T1] "earlier" survive host deletion'])
+    with del_card_log.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"type": "event_msg", "payload": {"type": "user_message", "message": "trailing thanks"}}) + "\n")
+        fh.write(json.dumps({"type": "event_msg", "payload": {"type": "agent_message", "message": "welcome"}}) + "\n")
+    (await x.c.post("/internal/hook/stop", json=dict(
+        cwd=x.cwd, harness="codex", external_session_id="del_card", transcript_path=str(del_card_log),
+    ))).raise_for_status()
+    await x.e.wait_for_background_tasks()
+
+    # Before deletion: all three appear in fold_candidates (manual fold dropdown).
+    before = (await x.c.get(x.base + "/overview")).raise_for_status().json()
+    assert set(before["fold_candidates"]) == {live_sid, del_zero_sid, del_card_sid}
+    assert before["fold_session_id"] is None
+
+    # Simulate deleting both conversations in Codex (transcript files removed from disk).
+    del_zero_log.unlink()
+    del_card_log.unlink()
+
+    after = (await x.c.get(x.base + "/overview")).raise_for_status().json()
+    assert after["state_version"] != before["state_version"]
+    # Only the live session remains foldable, restoring one-click fold_session_id!
+    assert after["fold_candidates"] == [live_sid]
+    assert after["fold_session_id"] == live_sid
+    # 0-card deleted session disappears completely from active_sessions; total_active_turns counts live only.
+    active_ids = {r["session_id"] for r in after["branch_context"]["active_sessions"]}
+    assert del_zero_sid not in active_ids and live_sid in active_ids
+    assert after["branch_context"]["total_active_turns"] == 1
+    assert after["branch_context"]["current_session_id"] == live_sid
+    assert after["branch_context"]["total_main_tokens"] >= (173072 + 31564 + 42000) * 2
+    # Frozen card from del_card_sid is fully preserved in overview, preview, and /search!
+    assert any(c["session_id"] == del_card_sid and any("survive host deletion" in item for item in c["confirmed"]) for c in after["cards"])
+    preview = (await x.c.get(x.base + "/active-preview")).raise_for_status().json()
+    assert [t["session_id"] for t in preview["active_turns"]] == [live_sid]
+    assert "survive host deletion" in preview["handoff_preview"]["inject_text"]
+    search = (await x.c.get(x.base + "/search", params={"q": "survive host deletion"})).raise_for_status().json()
+    assert any(h["kind"] == "card" and h["session_id"] == del_card_sid for h in search["hits"])
+    # Deleted sessions are excluded from rollover recent_active_sources and cross_host_delta tails.
+    assert rollover.recent_active_sources(x.repo, x.s, "other_sid") == [live_sid]
+    status = (await x.c.post("/api/v1/tools/memcard_status", json=dict(cwd=x.cwd, session_id="other_sid"))).raise_for_status().json()
+    delta_tails = {s["session_id"]: s["active_tail_preview"] for s in status["cross_host_delta"]["source_sessions"]}
+    assert del_zero_sid not in delta_tails
+    assert not delta_tails.get(del_card_sid)
+    # Parameterless memcard_fold succeeds cleanly without Ambiguous fold error.
+    folded = (await x.c.post("/api/v1/tools/memcard_fold", json=dict(cwd=x.cwd))).raise_for_status().json()
+    assert folded["card"]["session_id"] == live_sid
+
+    # Synthetic session with non-existent path and empty cursor_hash is never treated as deleted.
+    synth_sid = x.repo.find_or_create_harness_session(
+        x.s.project_id, x.s.git_branch, "codex", "synth_no_hash", str(tmp_path / "never_existed.jsonl"),
+    ).session_id
+    x.repo.append_turn(synth_sid, "synthetic turn", "synthetic reply")
+    synth_ov = (await x.c.get(x.base + "/overview")).raise_for_status().json()
+    assert synth_sid in synth_ov["fold_candidates"]
+
+

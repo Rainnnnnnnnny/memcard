@@ -661,7 +661,12 @@ def create_hook_router(
                     window, source = resolve_context_window(meter, cfg.context_window_tokens)
                     captured = meter.get("host_context_tokens", 0)
                     used = captured or sum(t.prose_token_estimate + t.io_token_estimate for t in turns)
-                    extra.update(context_tokens=used, context_window_tokens=window)
+                    extra.update(
+                        context_tokens=used,
+                        context_window_tokens=window,
+                        allow_milestone_prefix=True,
+                        harness=p.harness,
+                    )
                     meter_audit = dict(context_tokens=used, context_window_tokens=window,
                                        context_window_source=source,
                                        context_tokens_source="captured" if captured else "estimated")
@@ -675,12 +680,10 @@ def create_hook_router(
                         return
                     if isinstance(view.gatekeeper, AsyncLLMGatekeeper):
                         extra["smart_pre_gate"] = bool(engine.config.modes.enhanced.smart_pre_gate)
-                        extra["allow_milestone_prefix"] = True
-                        extra["harness"] = p.harness
                 try:
                     decision = await view.gatekeeper.evaluate(active_turns=turns, **extra)
                 except Exception as exc:
-                    if enhanced:
+                    if enhanced or "refusing unauthenticated remote call" not in str(exc):
                         repo.record_audit_event(sid, "silent_fold_error", {"stage": "gate", "type": type(exc).__name__})
                     raise
                 if repo.history_epoch(sid) != stop_key[1]:
@@ -693,6 +696,7 @@ def create_hook_router(
                         repo.record_audit_event(sid, "silent_fold_skipped", dict(
                             reason="smart_pre_gate", safe_end=turns[-1].turn_id, **meter_audit))
                         return
+                if enhanced or (isinstance(view.gatekeeper, AsyncLLMGatekeeper) and cfg.gatekeeper_mode == "semantic_llm"):
                     repo.record_audit_event(sid, "silent_fold_gate", dict(
                         should_fold=decision.should_fold, is_close=decision.is_close,
                         topic_shift=decision.topic_shift, milestone_prefix=decision.milestone_prefix,
@@ -828,7 +832,7 @@ def create_hook_router(
             rescue_kw = dict(host_model=host_model) if host_model else {}
             return await fold_branch(view, manager, scope, sid, rescue, turns, **rescue_kw)
         except Exception as exc:
-            if enhanced:
+            if enhanced or "refusing unauthenticated remote call" not in str(exc):
                 repo.record_audit_event(sid, "silent_fold_error", {"stage": "primary", "type": type(exc).__name__})
             if "refusing unauthenticated remote call" in str(exc):
                 log.info("Skipping background fold (native zero-key mode; no BYOK API key configured)")
@@ -1198,7 +1202,7 @@ def create_hook_router(
             b_host = src["source_harness"]
             b_cards = [c for c in cards if c.session_id == b_sid]
             new_cards = [c for c in b_cards if (c.updated_at or c.created_at or "") > last_seen]
-            b_active = repo.get_active_turns(b_sid) if b_sid else []
+            b_active = [] if src.get("transcript_deleted") else (repo.get_active_turns(b_sid) if b_sid else [])
             b_busy = (
                 b_sid in engine._in_flight_folds
                 or b_sid in engine._rescue_tasks

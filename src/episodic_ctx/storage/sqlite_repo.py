@@ -24,6 +24,19 @@ def clean_preview(text: str, limit: int | None = 160) -> str:
     return " ".join(text.split())[:limit]
 
 
+def is_transcript_deleted(transcript_path: str | None, cursor_hash: str | None) -> bool:
+    """Return True only when a previously observed on-disk host transcript is now absent."""
+    if not transcript_path or not cursor_hash:
+        return False
+    try:
+        os.stat(transcript_path)
+        return False
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
 def resolve_project_display_names(rows: list[dict]) -> list[dict]:
     result = [dict(row) for row in rows]
     auto = []
@@ -758,6 +771,7 @@ class SQLiteRepository:
             rows = conn.execute("""
                 SELECT s.session_id, s.source_harness, s.external_session_id, s.updated_at, s.hook_focused_at, s.hook_focus_kind,
                        COALESCE(s.transcript_path,'') <> '' AS has_transcript,
+                       s.transcript_path, s.cursor_hash,
                        (SELECT topic FROM episodes e WHERE e.session_id=s.session_id AND e.frozen=1
                         ORDER BY e.end_turn DESC, e.created_at DESC LIMIT 1) AS latest_topic,
                        (SELECT user_content FROM turns u WHERE u.session_id=s.session_id AND u.rolled_back=0
@@ -777,19 +791,31 @@ class SQLiteRepository:
                 ORDER BY s.updated_at DESC, s.session_id
             """, (project_id, branch, include_internal_workers, include_empty))
             stats = [dict(row) for row in rows]
+        filtered = []
         for row in stats:
+            deleted = is_transcript_deleted(row.pop("transcript_path", None), row.pop("cursor_hash", None))
+            row["transcript_deleted"] = deleted
+            if deleted:
+                row["active_turns"] = 0
+                row["active_prose_tokens"] = 0
+                row["active_io_tokens"] = 0
+                if not include_empty and not row["folded_cards"]:
+                    continue
             # A background archive is activity for delta sync, not foreground user input.
             real_at = max(row["last_turn_at"] or "", row.pop("last_episode_at") or "")
             row["last_activity_at"] = min(row["updated_at"], real_at) if (real_at and row["updated_at"]) else real_at
             # Bootstrap inserts turns now but restores the source log's mtime on the session.
             # Bound the foreground fallback too, without letting later archives advance it.
             row["last_turn_at"] = min(row["last_turn_at"], row["last_activity_at"])
-            row["current_context_tokens"] = (row["host_context_tokens"] or
-                                             row["active_prose_tokens"] + row["active_io_tokens"])
+            row["current_context_tokens"] = (0 if deleted else (
+                row["host_context_tokens"] or row["active_prose_tokens"] + row["active_io_tokens"]
+            ))
             message = clean_preview(row.pop("first_message") or "", 37)
             summary = message[:36] + ("…" if len(message) > 36 else "")
             fallback = (row["external_session_id"] or row["session_id"])[:12]
             row["display_label"] = (row.pop("latest_topic") or "").strip() or summary or fallback
+            filtered.append(row)
+        stats = filtered
         counts = Counter(r["display_label"] for r in stats)
         prefixes = Counter((r["display_label"], r["session_id"][:6]) for r in stats)
         for row in stats:
@@ -811,17 +837,36 @@ class SQLiteRepository:
         limit: int = 5,
         include_internal_workers: bool = False,
     ) -> list[dict]:
+        if limit == 0:
+            return []
         with self._lock, self._connect() as conn:
             rows = conn.execute("""
                 SELECT t.session_id, s.source_harness, t.turn_id, t.created_at, t.user_content,
                        t.assistant_content, t.prose_token_estimate, t.io_token_estimate,
-                       t.source_kind, t.continued_from_episode
+                       t.source_kind, t.continued_from_episode,
+                       s.transcript_path, s.cursor_hash
                 FROM sessions s JOIN turns t ON s.session_id=t.session_id
                 WHERE s.project_id=? AND s.git_branch=? AND (? OR s.is_internal_worker=0)
                   AND t.episode_id IS NULL AND t.rolled_back=0
-                ORDER BY s.updated_at DESC, t.created_at DESC, t.turn_id DESC LIMIT ?
-            """, (project_id, branch, include_internal_workers, limit))
-            return [dict(row) for row in rows]
+                ORDER BY s.updated_at DESC, t.created_at DESC, t.turn_id DESC
+            """, (project_id, branch, include_internal_workers))
+            raw = [dict(row) for row in rows]
+        deleted_by_sid: dict[str, bool] = {}
+        out: list[dict] = []
+        for row in raw:
+            tp = row.pop("transcript_path", None)
+            ch = row.pop("cursor_hash", None)
+            sid = row["session_id"]
+            deleted = deleted_by_sid.get(sid)
+            if deleted is None:
+                deleted = is_transcript_deleted(tp, ch)
+                deleted_by_sid[sid] = deleted
+            if deleted:
+                continue
+            out.append(row)
+            if limit > 0 and len(out) >= limit:
+                break
+        return out
 
     def latest_episode_id(self, session_id: str) -> str | None:
         with self._lock, self._connect() as conn:

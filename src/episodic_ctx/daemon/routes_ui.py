@@ -582,7 +582,7 @@ def create_ui_router(
         labels = {row["session_id"]: row["display_label"] for row in sessions}
         turns = m.repo.recent_active_turns(project_id, s.git_branch)
         for row in turns:
-            row["display_label"] = labels[row["session_id"]]
+            row["display_label"] = labels.get(row["session_id"], row["session_id"])
             row["user_preview"] = clean_preview(row.pop("user_content"))
             row["assistant_preview"] = clean_preview(row.pop("assistant_content"))
         ledger = FileLedger(s.ledger_dir / "sessions", repo=m.repo, preview=True)

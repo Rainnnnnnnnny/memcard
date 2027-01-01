@@ -218,7 +218,7 @@ async def test_combined_packet(env, isolated):
 
 def test_fingerprint_and_version(isolated):
     from episodic_ctx.daemon import lifecycle
-    assert __version__ == "0.4.0"
+    assert __version__ == "0.4.1"
     source = Path(lifecycle.__file__).read_text(encoding="utf8")
     assert '"config.py"' in source and '"modes.py"' in source
 
