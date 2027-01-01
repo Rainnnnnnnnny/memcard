@@ -114,9 +114,14 @@ async def test_r12_r19_timeout_user_first_and_directed_wait(env, monkeypatch):
     tasks[b] = asyncio.create_task(asyncio.sleep(30))
     seen = []
 
-    async def wait(group, *, timeout):
-        assert group == {tasks[a]}
-        seen.append(timeout)
+    real_wait = asyncio.wait
+
+    async def wait(group, *args, timeout=None, **kwargs):
+        if tasks[a] in group or tasks[b] in group:
+            assert group == {tasks[a]}
+            seen.append(timeout)
+            return set(), set(group)
+        return await real_wait(group, *args, timeout=timeout, **kwargs)
 
     monkeypatch.setattr(asyncio, "wait", wait)
     try:
